@@ -17,6 +17,7 @@ public:
     ~RadioPlayer();
 
     bool Play(const std::string& station_name);
+    std::string NextStation();
     void Stop();
     bool IsPlaying() const { return running_.load() && !stop_requested_.load(); }
     std::string CurrentStation() const;
@@ -36,6 +37,7 @@ private:
     std::string current_station_;
     std::string current_url_;
     bool current_aac_ = false;
+    std::string pending_station_;
 
     static void TaskEntry(void* arg);
     void Run();
