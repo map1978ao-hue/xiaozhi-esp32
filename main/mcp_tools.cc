@@ -1,4 +1,5 @@
 #include "mcp_tools.h"
+#include "audio/radio_player.h"
 
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -25,6 +26,11 @@ constexpr char kTavilyToolName[] = "self.tavily.web_search";
 constexpr char kTavilyApiKeyNvsKey[] = "tavily_api_key";
 constexpr char kFirecrawlToolName[] = "self.firecrawl.web_search";
 constexpr char kFirecrawlApiKeyNvsKey[] = "firecrawl_key";
+
+RadioPlayer& GetRadioPlayer() {
+    static RadioPlayer player(Application::GetInstance().GetAudioService());
+    return player;
+}
 
 bool IsValidApiKey(std::string_view key, std::size_t max_length) {
     return key.size() <= max_length &&
@@ -531,6 +537,38 @@ void McpServer::AddUserOnlyTools() {
 #endif  // CONFIG_LV_USE_SNAPSHOT
     }
 #endif  // HAVE_LVGL
+
+    // Internet radio controls
+    AddUserOnlyTool(
+        "self.radio.play",
+        "Start continuous internet radio playback through the device speaker. Supported stations: Хіт FM, Kiss FM, Radio ROKS. Stop the current station before switching.",
+        PropertyList({Property("station", kPropertyTypeString)}),
+        [](const PropertyList& properties) -> ReturnValue {
+            const auto station = properties["station"].value<std::string>();
+            if (!GetRadioPlayer().Play(station)) {
+                return std::string("Could not start station. Check station name, network, or stop the current stream first.");
+            }
+            return std::string("Starting radio station: ") + station;
+        });
+
+    AddUserOnlyTool(
+        "self.radio.stop", "Stop internet radio playback.",
+        PropertyList(),
+        [](const PropertyList& properties) -> ReturnValue {
+            GetRadioPlayer().Stop();
+            return true;
+        });
+
+    AddUserOnlyTool(
+        "self.radio.status", "Get the current internet radio playback status.",
+        PropertyList(),
+        [](const PropertyList& properties) -> ReturnValue {
+            auto& radio = GetRadioPlayer();
+            if (!radio.IsPlaying()) {
+                return std::string("Radio is stopped.");
+            }
+            return std::string("Radio is playing: ") + radio.CurrentStation();
+        });
 
     // Assets download url (always registered — Settings storage works regardless of partition
     // layout)
