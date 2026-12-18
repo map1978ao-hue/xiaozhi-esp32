@@ -101,7 +101,7 @@ jobs:
           if start < 0:
               raise SystemExit("ERROR: is_xmc_chip_strict() was not found; ESP-IDF source layout changed.")
 
-          end = content.find("\\n}", start)
+          end = content.find("\n}", start)
           if end < 0:
               raise SystemExit("ERROR: could not locate end of is_xmc_chip_strict().")
           end += 2
@@ -112,8 +112,8 @@ jobs:
               print("XMC JEDEC 0x207018 exception is already present.")
           else:
               expected = """    if (vendor_id != XMC_VENDOR_ID_1) {
-                  return false;
-              }"""
+                      return false;
+                  }"""
               if expected not in function:
                   raise SystemExit("ERROR: expected XMC vendor check not found; refusing unsafe patch.")
 
