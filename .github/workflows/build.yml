@@ -83,6 +83,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Apply XMC flash compatibility patch
+        if: ${{ matrix.board == 'map1978-esp32s3-n16r8' }}
+        run: |
+          python scripts/patch_xmc_flash.py "$IDF_PATH/components/bootloader_support/bootloader_flash/src/bootloader_flash.c"
+
       - name: Build current variant
         shell: bash
         env:
