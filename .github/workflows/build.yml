@@ -112,8 +112,8 @@ jobs:
               print("XMC JEDEC 0x207018 exception is already present.")
           else:
               expected = """    if (vendor_id != XMC_VENDOR_ID_1) {
-                      return false;
-                  }"""
+        return false;
+    }"""
               if expected not in function:
                   raise SystemExit("ERROR: expected XMC vendor check not found; refusing unsafe patch.")
 
