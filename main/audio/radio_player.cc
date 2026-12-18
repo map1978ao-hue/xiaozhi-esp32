@@ -35,8 +35,15 @@ RadioPlayer::~RadioPlayer() {
 const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
     static const std::vector<Station> stations = {
         {"Хіт FM", "https://online.hitfm.ua/HitFM_HD", false},
-        {"Kiss FM", "http://online.kissfm.ua/KissFM", false},
-        {"Radio ROKS", "http://online-radioroks.tavrmedia.ua/RadioROKS", false},
+        {"Kiss FM", "https://online.kissfm.ua/KissFM", false},
+        {"Radio ROKS", "https://online.radioroks.ua/RadioROKS_HD", false},
+        {"Мелодія FM", "https://online.melodiafm.ua/MelodiaFM", false},
+        {"Lounge FM", "https://cast.mediaonline.net.ua/loungefm320", false},
+        {"Radio Relax", "https://online.radiorelax.ua/RadioRelax", false},
+        {"Наше Радіо", "http://online.nasheradio.ua/NasheRadio", false},
+        {"Radio Jazz", "https://online.radiojazz.ua/RadioJazz_HD", false},
+        {"Kiss FM Deep", "https://online.kissfm.ua/KissFM_Deep", false},
+        {"Radio ROKS Ballads", "https://online.radioroks.ua/RadioROKS_Ballads_HD", false},
     };
     return stations;
 }
