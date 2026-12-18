@@ -95,11 +95,44 @@ jobs:
           if [[ "$BUILD_OPTIONS_JSON" != "null" && -n "$BUILD_OPTIONS_JSON" ]]; then
             OPTIONS+=(--build-options-json "$BUILD_OPTIONS_JSON")
           fi
+          if [[ "$BOARD" == "bread-compact-wifi" && "$VARIANT" == "bread-compact-wifi-128x64" ]]; then
+            OPTIONS+=(--language uk-UA)
+          fi
           python scripts/build.py "$BOARD" --name "$VARIANT" "${OPTIONS[@]}"
+
+      - name: Prepare individual flash files
+        if: ${{ matrix.board == 'bread-compact-wifi' && matrix.name == 'bread-compact-wifi-128x64' }}
+        shell: bash
+        run: |
+          mkdir -p flash-package
+          cp build/bootloader/bootloader.bin flash-package/bootloader.bin
+          cp build/partition_table/partition-table.bin flash-package/partition-table.bin
+          cp build/ota_data_initial.bin flash-package/ota_data_initial.bin
+          cp build/xiaozhi.bin flash-package/xiaozhi.bin
+          cp build/generated_assets.bin flash-package/generated_assets.bin
+          cat > flash-package/FLASH-ADDRESSES.txt <<'EOF'
+          ESP32-S3 N16R8 / XMC 16MB — individual flash layout
+          Flash mode: DIO
+          Flash frequency: 40 MHz
+          Flash size: 16 MB
+          Chip: ESP32-S3
+
+          0x0000   bootloader.bin
+          0x8000   partition-table.bin
+          0xD000   ota_data_initial.bin
+          0x20000  xiaozhi.bin
+          0x800000 generated_assets.bin
+
+          Use all five files at the offsets above. Do not flash the merged binary
+          together with these files. Confirm the board's XMC startup compatibility
+          before flashing.
+          EOF
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
           name: xiaozhi_${{ matrix.ci_name || matrix.full_name }}_${{ github.sha }}
-          path: build/merged-binary.bin
+          path: |
+            build/merged-binary.bin
+            flash-package/
           if-no-files-found: error
