@@ -1,0 +1,42 @@
+name: Build XiaoZhi for ESP32-S3 N16R8
+
+on:
+  push:
+    branches:
+      - ci/esp32s3-n16r8
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build map1978 ESP32-S3 N16R8
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Apply XMC flash compatibility patch
+        run: |
+          python scripts/patch_xmc_flash.py "$IDF_PATH/components/bootloader_support/bootloader_flash/src/bootloader_flash.c"
+
+      - name: Build Russian firmware
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py map1978-esp32s3-n16r8 \
+            --name map1978-esp32s3-n16r8 \
+            --language ru-RU \
+            --wake-word disabled
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: xiaozhi-map1978-esp32s3-n16r8-${{ github.sha }}
+          path: |
+            build/merged-binary.bin
+            build/flasher_args.json
+          if-no-files-found: error
