@@ -4,8 +4,11 @@
 #include <cctype>
 #include <cstring>
 #include <memory>
+#include <mutex>
 
 #include <esp_audio_simple_dec.h>
+#include <esp_audio_dec_default.h>
+#include <esp_audio_simple_dec_default.h>
 #include <esp_log.h>
 
 #include "board.h"
@@ -54,6 +57,22 @@ std::string CanonicalStationName(const std::string& value) {
 constexpr size_t kHttpBufferSize = 2048;
 constexpr size_t kPcmBufferSize = 16384;
 constexpr int kHttpTimeoutMs = 6000;
+}
+
+namespace {
+bool RegisterRadioDecoders() {
+    static std::once_flag register_once;
+    static esp_audio_err_t register_result = ESP_AUDIO_ERR_FAIL;
+    std::call_once(register_once, []() {
+        const auto decoder_result = esp_audio_dec_register_default();
+        const auto simple_result = esp_audio_simple_dec_register_default();
+        register_result = (decoder_result == ESP_AUDIO_ERR_OK && simple_result == ESP_AUDIO_ERR_OK)
+                              ? ESP_AUDIO_ERR_OK
+                              : ESP_AUDIO_ERR_FAIL;
+        ESP_LOGI(TAG, "Audio decoder registration: decoder=%d simple=%d", decoder_result, simple_result);
+    });
+    return register_result == ESP_AUDIO_ERR_OK;
+}
 }
 
 RadioPlayer::RadioPlayer(AudioService& audio_service) : audio_service_(audio_service) {}
@@ -188,6 +207,12 @@ void RadioPlayer::Run() {
     auto status = http->GetStatusCode();
     if (!status || *status < 200 || *status >= 300) {
         ESP_LOGE(TAG, "Radio HTTP status error");
+        http->Close();
+        return;
+    }
+
+    if (!RegisterRadioDecoders()) {
+        ESP_LOGE(TAG, "Cannot register MP3 audio decoders");
         http->Close();
         return;
     }
