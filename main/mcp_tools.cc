@@ -538,7 +538,7 @@ void McpServer::AddUserOnlyTools() {
 #endif  // HAVE_LVGL
 
     // Internet radio controls
-    AddUserOnlyTool(
+    AddTool(
         "self.radio.play",
         "Start continuous internet radio playback through the device speaker. Available stations (use one of these names): Хіт FM, Kiss FM, Radio ROKS, Мелодія FM, Lounge FM, Radio Relax, Наше Радіо, Radio Nostalgie (80-90-е), Kiss FM Deep, Радіо Шансон. Russian/Ukrainian spelling variants are accepted, for example Хит FM, Мелодия FM, Наше радио, Радио Шансон. Do not invent station names. Use self.radio.next to switch to the next station.",
         PropertyList({Property("station", kPropertyTypeString)}),
@@ -550,7 +550,7 @@ void McpServer::AddUserOnlyTools() {
             return std::string("Starting radio station: ") + station;
         });
 
-    AddUserOnlyTool(
+    AddTool(
         "self.radio.next",
         "Switch internet radio to the next configured station. Wrap around to the first station after the last one. Use for requests such as next station or switch radio station.",
         PropertyList(),
@@ -562,7 +562,7 @@ void McpServer::AddUserOnlyTools() {
             return std::string("Switching to radio station: ") + next;
         });
 
-    AddUserOnlyTool(
+    AddTool(
         "self.radio.stop", "Stop internet radio playback.",
         PropertyList(),
         [](const PropertyList& properties) -> ReturnValue {
@@ -570,7 +570,7 @@ void McpServer::AddUserOnlyTools() {
             return true;
         });
 
-    AddUserOnlyTool(
+    AddTool(
         "self.radio.status", "Get the current internet radio playback status.",
         PropertyList(),
         [](const PropertyList& properties) -> ReturnValue {
