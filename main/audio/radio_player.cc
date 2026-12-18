@@ -11,6 +11,13 @@
 #include "esp_ae_rate_cvt.h"
 #include "http.h"
 
+#define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
+    (esp_ae_rate_cvt_cfg_t) {                                                                \
+        .src_rate = (uint32_t)(_src_rate), .dest_rate = (uint32_t)(_dest_rate),              \
+        .channel = (uint8_t)(_channel), .bits_per_sample = ESP_AUDIO_BIT16, .complexity = 2, \
+        .perf_type = ESP_AE_RATE_CVT_PERF_TYPE_SPEED,                                        \
+    }
+
 namespace {
 constexpr const char* TAG = "RadioPlayer";
 constexpr size_t kHttpBufferSize = 2048;
