@@ -37,6 +37,11 @@ jobs:
         with:
           name: xiaozhi-map1978-esp32s3-n16r8-${{ github.sha }}
           path: |
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/ota_data_initial.bin
+            build/xiaozhi.bin
+            build/generated_assets.bin
             build/merged-binary.bin
             build/flasher_args.json
           if-no-files-found: error
