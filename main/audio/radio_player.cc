@@ -43,7 +43,7 @@ const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
         {"Наше Радіо", "http://online.nasheradio.ua/NasheRadio", false},
         {"Radio Nostalgie (80-90-е)", "http://icecast.luxnet.ua/nostalgi", false},
         {"Kiss FM Deep", "https://online.kissfm.ua/KissFM_Deep", false},
-        {"Radio ROKS Ballads", "https://online.radioroks.ua/RadioROKS_Ballads_HD", false},
+        {"Радіо Шансон", "https://cast.brg.ua/newshanson_main_public_mp3_hq", false},
     };
     return stations;
 }
