@@ -1,0 +1,254 @@
+#include "radio_player.h"
+
+#include <algorithm>
+#include <cstring>
+#include <memory>
+
+#include <esp_audio_simple_dec.h>
+#include <esp_log.h>
+
+#include "board.h"
+#include "esp_ae_rate_cvt.h"
+#include "http.h"
+
+namespace {
+constexpr const char* TAG = "RadioPlayer";
+constexpr size_t kHttpBufferSize = 2048;
+constexpr size_t kPcmBufferSize = 16384;
+constexpr int kHttpTimeoutMs = 6000;
+}
+
+RadioPlayer::RadioPlayer(AudioService& audio_service) : audio_service_(audio_service) {}
+
+RadioPlayer::~RadioPlayer() {
+    Stop();
+}
+
+const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
+    static const std::vector<Station> stations = {
+        {"Хіт FM", "https://online.hitfm.ua/HitFM_HD", false},
+        {"Kiss FM", "http://online.kissfm.ua/KissFM", false},
+        {"Radio ROKS", "http://online-radioroks.tavrmedia.ua/RadioROKS", false},
+    };
+    return stations;
+}
+
+bool RadioPlayer::Play(const std::string& station_name) {
+    if (running_.load()) {
+        return false;
+    }
+
+    const auto& stations = Stations();
+    auto it = std::find_if(stations.begin(), stations.end(), [&](const Station& station) {
+        return station_name == station.name;
+    });
+    if (it == stations.end()) {
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        current_station_ = it->name;
+        current_url_ = it->url;
+        current_aac_ = it->aac;
+        stop_requested_.store(false);
+        running_.store(true);
+    }
+
+    if (xTaskCreate(TaskEntry, "radio_stream", 8192, this, 3, &task_handle_) != pdPASS) {
+        running_.store(false);
+        task_handle_ = nullptr;
+        return false;
+    }
+    return true;
+}
+
+void RadioPlayer::Stop() {
+    stop_requested_.store(true);
+}
+
+std::string RadioPlayer::CurrentStation() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return current_station_;
+}
+
+void RadioPlayer::TaskEntry(void* arg) {
+    auto* player = static_cast<RadioPlayer*>(arg);
+    player->Run();
+    player->task_handle_ = nullptr;
+    player->running_.store(false);
+    vTaskDelete(nullptr);
+}
+
+void RadioPlayer::Run() {
+    std::string url;
+    bool aac = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        url = current_url_;
+        aac = current_aac_;
+    }
+
+    auto network = Board::GetInstance().GetNetwork();
+    auto http = network ? network->CreateHttp(0) : nullptr;
+    if (!http) {
+        ESP_LOGE(TAG, "Network unavailable");
+        return;
+    }
+
+    http->SetTimeout(kHttpTimeoutMs);
+    http->SetHeader("Accept", "audio/mpeg, audio/aac, audio/*");
+    http->SetHeader("Accept-Encoding", "identity");
+    auto opened = http->Open("GET", url);
+    if (!opened) {
+        ESP_LOGE(TAG, "Cannot open radio stream: %s", opened.error().ToString().c_str());
+        http->Close();
+        return;
+    }
+
+    auto status = http->GetStatusCode();
+    if (!status || *status < 200 || *status >= 300) {
+        ESP_LOGE(TAG, "Radio HTTP status error");
+        http->Close();
+        return;
+    }
+
+    esp_audio_simple_dec_cfg_t decoder_cfg = {};
+    decoder_cfg.dec_type = aac ? ESP_AUDIO_SIMPLE_DEC_TYPE_AAC : ESP_AUDIO_SIMPLE_DEC_TYPE_MP3;
+    decoder_cfg.dec_cfg = nullptr;
+    decoder_cfg.cfg_size = 0;
+    decoder_cfg.use_frame_dec = false;
+
+    esp_audio_simple_dec_handle_t decoder = nullptr;
+    auto dec_ret = esp_audio_simple_dec_open(&decoder_cfg, &decoder);
+    if (dec_ret != ESP_AUDIO_ERR_OK || decoder == nullptr) {
+        ESP_LOGE(TAG, "Cannot initialize radio decoder: %d", dec_ret);
+        http->Close();
+        return;
+    }
+
+    std::vector<uint8_t> input(kHttpBufferSize);
+    std::vector<uint8_t> decoded(kPcmBufferSize);
+    esp_ae_rate_cvt_handle_t resampler = nullptr;
+    int resampler_input_rate = 0;
+    uint32_t media_position_ms = 0;
+
+    while (!stop_requested_.load()) {
+        auto read = http->Read(reinterpret_cast<char*>(input.data()), input.size());
+        if (!read) {
+            ESP_LOGE(TAG, "Radio stream read error: %s", read.error().ToString().c_str());
+            break;
+        }
+        if (*read == 0) {
+            ESP_LOGW(TAG, "Radio stream ended");
+            break;
+        }
+
+        esp_audio_simple_dec_raw_t raw = {
+            .buffer = input.data(),
+            .len = static_cast<uint32_t>(*read),
+            .eos = false,
+            .consumed = 0,
+            .frame_recover = ESP_AUDIO_SIMPLE_DEC_RECOVERY_NONE,
+        };
+
+        while (raw.consumed < raw.len && !stop_requested_.load()) {
+            esp_audio_simple_dec_out_t out = {
+                .buffer = decoded.data(),
+                .len = static_cast<uint32_t>(decoded.size()),
+                .needed_size = 0,
+                .decoded_size = 0,
+            };
+
+            auto result = esp_audio_simple_dec_process(decoder, &raw, &out);
+            if (result == ESP_AUDIO_ERR_BUFF_NOT_ENOUGH && out.needed_size > decoded.size()) {
+                decoded.resize(out.needed_size);
+                continue;
+            }
+            if (result != ESP_AUDIO_ERR_OK) {
+                ESP_LOGE(TAG, "Radio decode failed: %d", result);
+                stop_requested_.store(true);
+                break;
+            }
+            if (out.decoded_size == 0) {
+                if (raw.consumed == 0) {
+                    break;
+                }
+                continue;
+            }
+
+            esp_audio_simple_dec_info_t info = {};
+            if (esp_audio_simple_dec_get_info(decoder, &info) != ESP_AUDIO_ERR_OK ||
+                info.bits_per_sample != 16 || info.channel == 0) {
+                ESP_LOGE(TAG, "Unsupported radio PCM format");
+                stop_requested_.store(true);
+                break;
+            }
+
+            if (resampler_input_rate != static_cast<int>(info.sample_rate)) {
+                if (resampler != nullptr) {
+                    esp_ae_rate_cvt_close(resampler);
+                    resampler = nullptr;
+                }
+                esp_ae_rate_cvt_cfg_t cfg = RATE_CVT_CFG(info.sample_rate,
+                    Board::GetInstance().GetAudioCodec()->output_sample_rate(), ESP_AUDIO_MONO);
+                auto cvt_ret = esp_ae_rate_cvt_open(&cfg, &resampler);
+                if (resampler == nullptr) {
+                    ESP_LOGE(TAG, "Cannot create radio resampler: %d", cvt_ret);
+                    stop_requested_.store(true);
+                    break;
+                }
+                resampler_input_rate = info.sample_rate;
+            }
+
+            const auto* stereo = reinterpret_cast<const int16_t*>(decoded.data());
+            const size_t sample_count = out.decoded_size / sizeof(int16_t) / info.channel;
+            std::vector<int16_t> mono(sample_count);
+            for (size_t i = 0; i < sample_count; ++i) {
+                int32_t sum = 0;
+                for (size_t channel = 0; channel < info.channel; ++channel) {
+                    sum += stereo[i * info.channel + channel];
+                }
+                mono[i] = static_cast<int16_t>(sum / info.channel);
+            }
+
+            uint32_t max_output = 0;
+            esp_ae_rate_cvt_get_max_out_sample_num(resampler, mono.size(), &max_output);
+            std::vector<int16_t> resampled(max_output);
+            uint32_t actual_output = max_output;
+            auto cvt_result = esp_ae_rate_cvt_process(resampler,
+                reinterpret_cast<esp_ae_sample_t*>(mono.data()), mono.size(),
+                reinterpret_cast<esp_ae_sample_t*>(resampled.data()), &actual_output);
+            if (cvt_result != ESP_OK) {
+                ESP_LOGE(TAG, "Radio resampling failed: %d", cvt_result);
+                stop_requested_.store(true);
+                break;
+            }
+            resampled.resize(actual_output);
+
+            const int output_channels = Board::GetInstance().GetAudioCodec()->output_channels();
+            if (output_channels == 2) {
+                std::vector<int16_t> stereo_output(resampled.size() * 2);
+                for (size_t i = 0; i < resampled.size(); ++i) {
+                    stereo_output[i * 2] = resampled[i];
+                    stereo_output[i * 2 + 1] = resampled[i];
+                }
+                resampled = std::move(stereo_output);
+            }
+
+            if (!audio_service_.PushPcmToPlaybackQueue(std::move(resampled), 0,
+                    media_position_ms, true)) {
+                stop_requested_.store(true);
+                break;
+            }
+            media_position_ms += static_cast<uint32_t>(sample_count * 1000 / info.sample_rate);
+        }
+    }
+
+    if (resampler != nullptr) {
+        esp_ae_rate_cvt_close(resampler);
+    }
+    esp_audio_simple_dec_close(decoder);
+    http->Close();
+    ESP_LOGI(TAG, "Radio stream stopped");
+}
