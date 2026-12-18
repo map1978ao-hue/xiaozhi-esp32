@@ -83,6 +83,52 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Apply XMC startup exception for ESP32-S3 N16R8
+        if: ${{ matrix.board == 'bread-compact-wifi' && matrix.name == 'bread-compact-wifi-128x64' }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          idf_path = Path(os.environ["IDF_PATH"])
+          source = idf_path / "components/bootloader_support/bootloader_flash/src/bootloader_flash.c"
+          if not source.is_file():
+              raise SystemExit(f"ERROR: ESP-IDF bootloader source not found: {source}")
+
+          content = source.read_text()
+          start = content.find("static IRAM_ATTR bool is_xmc_chip_strict")
+          if start < 0:
+              raise SystemExit("ERROR: is_xmc_chip_strict() was not found; ESP-IDF source layout changed.")
+
+          end = content.find("\\n}", start)
+          if end < 0:
+              raise SystemExit("ERROR: could not locate end of is_xmc_chip_strict().")
+          end += 2
+          function = content[start:end]
+
+          marker = "mfid == 0x70 && cpid == 0x18"
+          if marker in function:
+              print("XMC JEDEC 0x207018 exception is already present.")
+          else:
+              expected = """    if (vendor_id != XMC_VENDOR_ID_1) {
+                  return false;
+              }"""
+              if expected not in function:
+                  raise SystemExit("ERROR: expected XMC vendor check not found; refusing unsafe patch.")
+
+              replacement = expected + """
+
+              // Experimental compatibility exception for XMC JEDEC ID 0x207018.
+              if (mfid == 0x70 && cpid == 0x18) {
+                  return true;
+              }"""
+              function = function.replace(expected, replacement, 1)
+              content = content[:start] + function + content[end:]
+              source.write_text(content)
+              print("SUCCESS: XMC JEDEC 0x207018 startup exception applied.")
+          PY
+
       - name: Build current variant
         shell: bash
         env:
