@@ -260,8 +260,7 @@ void McpServer::AddCommonTools() {
             });
 
     AddTool("self.audio_speaker.set_volume",
-            "Set the volume of the audio speaker. If the current volume is unknown, you must call "
-            "`self.get_device_status` tool first and then call this tool.",
+            "Set speaker volume from 0 to 100. Use this for voice requests such as make it louder, quieter, set maximum or minimum volume. If current volume is unknown, call self.get_device_status first.",
             PropertyList({Property("volume", kPropertyTypeInteger, 0, 100)}),
             [&board](const PropertyList& properties) -> ReturnValue {
                 auto codec = board.GetAudioCodec();
@@ -541,7 +540,7 @@ void McpServer::AddUserOnlyTools() {
     // Internet radio controls
     AddUserOnlyTool(
         "self.radio.play",
-        "Start continuous internet radio playback through the device speaker. Supported stations: Хіт FM, Kiss FM, Radio ROKS. Stop the current station before switching.",
+        "Start continuous internet radio playback through the device speaker. Supported stations: Хіт FM, Kiss FM, Radio ROKS. Use self.radio.next to switch to the next station.",
         PropertyList({Property("station", kPropertyTypeString)}),
         [](const PropertyList& properties) -> ReturnValue {
             const auto station = properties["station"].value<std::string>();
@@ -549,6 +548,18 @@ void McpServer::AddUserOnlyTools() {
                 return std::string("Could not start station. Check station name, network, or stop the current stream first.");
             }
             return std::string("Starting radio station: ") + station;
+        });
+
+    AddUserOnlyTool(
+        "self.radio.next",
+        "Switch internet radio to the next configured station. Wrap around to the first station after the last one. Use for requests such as next station or switch radio station.",
+        PropertyList(),
+        [](const PropertyList& properties) -> ReturnValue {
+            auto next = GetRadioPlayer().NextStation();
+            if (next.empty()) {
+                return std::string("Could not switch to the next radio station.");
+            }
+            return std::string("Switching to radio station: ") + next;
         });
 
     AddUserOnlyTool(
