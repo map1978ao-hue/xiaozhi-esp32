@@ -71,6 +71,26 @@ bool RadioPlayer::Play(const std::string& station_name) {
     return true;
 }
 
+std::string RadioPlayer::NextStation() {
+    const auto& stations = Stations();
+    std::string next;
+    bool was_running = running_.load();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto it = std::find_if(stations.begin(), stations.end(), [&](const Station& station) {
+            return current_station_ == station.name;
+        });
+        size_t index = it == stations.end() ? 0 : (static_cast<size_t>(it - stations.begin()) + 1) % stations.size();
+        next = stations[index].name;
+        if (was_running) {
+            pending_station_ = next;
+            stop_requested_.store(true);
+            return next;
+        }
+    }
+    return Play(next) ? next : std::string();
+}
+
 void RadioPlayer::Stop() {
     stop_requested_.store(true);
 }
@@ -83,8 +103,16 @@ std::string RadioPlayer::CurrentStation() const {
 void RadioPlayer::TaskEntry(void* arg) {
     auto* player = static_cast<RadioPlayer*>(arg);
     player->Run();
-    player->task_handle_ = nullptr;
-    player->running_.store(false);
+    std::string next_station;
+    {
+        std::lock_guard<std::mutex> lock(player->mutex_);
+        player->task_handle_ = nullptr;
+        player->running_.store(false);
+        next_station.swap(player->pending_station_);
+    }
+    if (!next_station.empty()) {
+        player->Play(next_station);
+    }
     vTaskDelete(nullptr);
 }
 
