@@ -11,6 +11,7 @@
 #include "esp_ae_rate_cvt.h"
 #include "http.h"
 
+// Keep this config aligned with AudioService's PCM resampler settings.
 #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
     (esp_ae_rate_cvt_cfg_t) {                                                                \
         .src_rate = (uint32_t)(_src_rate), .dest_rate = (uint32_t)(_dest_rate),              \
