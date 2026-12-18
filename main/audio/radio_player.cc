@@ -1,6 +1,7 @@
 #include "radio_player.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 
@@ -21,6 +22,35 @@
 
 namespace {
 constexpr const char* TAG = "RadioPlayer";
+std::string NormalizeStationName(const std::string& value) {
+    std::string normalized;
+    normalized.reserve(value.size());
+    bool pending_space = false;
+    for (unsigned char ch : value) {
+        if (std::isspace(ch)) { pending_space = !normalized.empty(); continue; }
+        if (pending_space) { normalized.push_back(' '); pending_space = false; }
+        normalized.push_back(ch < 0x80 ? static_cast<char>(std::tolower(ch)) : static_cast<char>(ch));
+    }
+    return normalized;
+}
+std::string CanonicalStationName(const std::string& value) {
+    const auto name = NormalizeStationName(value);
+    static const std::pair<const char*, const char*> aliases[] = {
+        {"хит fm","Хіт FM"},{"хіт фм","Хіт FM"},{"хит фм","Хіт FM"},
+        {"kiss fm","Kiss FM"},{"кисс фм","Kiss FM"},
+        {"radio roks","Radio ROKS"},{"радио roks","Radio ROKS"},{"рокс","Radio ROKS"},
+        {"мелодия fm","Мелодія FM"},{"мелодія фм","Мелодія FM"},
+        {"lounge fm","Lounge FM"},{"лаунж фм","Lounge FM"},
+        {"radio relax","Radio Relax"},{"радио релакс","Radio Relax"},{"радіо релакс","Radio Relax"},
+        {"наше радио","Наше Радіо"},{"наше радіо","Наше Радіо"},
+        {"radio nostalgie","Radio Nostalgie (80-90-е)"},{"radio nostalgie (80-90-е)","Radio Nostalgie (80-90-е)"},{"ностальжи","Radio Nostalgie (80-90-е)"},
+        {"kiss fm deep","Kiss FM Deep"},{"kiss deep","Kiss FM Deep"},{"кисс фм дип","Kiss FM Deep"},
+        {"радио шансон","Радіо Шансон"},{"радіо шансон","Радіо Шансон"},{"шансон","Радіо Шансон"}
+    };
+    for (const auto& alias : aliases) if (name == NormalizeStationName(alias.first)) return alias.second;
+    return {};
+}
+
 constexpr size_t kHttpBufferSize = 2048;
 constexpr size_t kPcmBufferSize = 16384;
 constexpr int kHttpTimeoutMs = 6000;
@@ -50,14 +80,16 @@ const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
 
 bool RadioPlayer::Play(const std::string& station_name) {
     if (running_.load()) {
+        ESP_LOGW(TAG, "Cannot start '%s': radio is already running", station_name.c_str());
         return false;
     }
-
+    const auto canonical_name = CanonicalStationName(station_name);
     const auto& stations = Stations();
     auto it = std::find_if(stations.begin(), stations.end(), [&](const Station& station) {
-        return station_name == station.name;
+        return canonical_name == station.name;
     });
     if (it == stations.end()) {
+        ESP_LOGW(TAG, "Unknown radio station name: '%s'", station_name.c_str());
         return false;
     }
 
@@ -71,8 +103,12 @@ bool RadioPlayer::Play(const std::string& station_name) {
     }
 
     if (xTaskCreate(TaskEntry, "radio_stream", 8192, this, 3, &task_handle_) != pdPASS) {
+        ESP_LOGE(TAG, "Cannot create radio task (not enough memory or task resources)");
         running_.store(false);
         task_handle_ = nullptr;
+        std::lock_guard<std::mutex> lock(mutex_);
+        current_station_.clear();
+        current_url_.clear();
         return false;
     }
     return true;

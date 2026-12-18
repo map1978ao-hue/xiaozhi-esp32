@@ -540,7 +540,7 @@ void McpServer::AddUserOnlyTools() {
     // Internet radio controls
     AddUserOnlyTool(
         "self.radio.play",
-        "Start continuous internet radio playback through the device speaker. Supported stations: Хіт FM, Kiss FM, Radio ROKS, Мелодія FM, Lounge FM, Radio Relax, Наше Радіо, Radio Jazz, Kiss FM Deep, Radio ROKS Ballads. Use self.radio.next to switch to the next station.",
+        "Start continuous internet radio playback through the device speaker. Available stations (use one of these names): Хіт FM, Kiss FM, Radio ROKS, Мелодія FM, Lounge FM, Radio Relax, Наше Радіо, Radio Nostalgie (80-90-е), Kiss FM Deep, Радіо Шансон. Russian/Ukrainian spelling variants are accepted, for example Хит FM, Мелодия FM, Наше радио, Радио Шансон. Do not invent station names. Use self.radio.next to switch to the next station.",
         PropertyList({Property("station", kPropertyTypeString)}),
         [](const PropertyList& properties) -> ReturnValue {
             const auto station = properties["station"].value<std::string>();
