@@ -81,7 +81,8 @@ bool AlisaWakeWordDetector::Initialize(DetectionCallback callback) {
         return false;
     }
     stopping_.store(false);
-    initialization_done_.store(false);\n    if (xTaskCreate(TaskEntry, "alisa_mww", 6144, this, 2, &task_) != pdPASS) {
+    initialization_done_.store(false);
+    if (xTaskCreate(TaskEntry, "alisa_mww", 6144, this, 2, &task_) != pdPASS) {
         ESP_LOGE(TAG, "Failed to create inference task");
         vQueueDelete(queue_);
         queue_ = nullptr;
