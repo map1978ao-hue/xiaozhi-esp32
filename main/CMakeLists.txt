@@ -1219,7 +1219,7 @@ endif()
 set(MAIN_EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS})
 set(ALISA_MWW_MODEL "${CMAKE_CURRENT_LIST_DIR}/audio/wake_words/alisa_mww.tflite")
 if(EXISTS "${ALISA_MWW_MODEL}")
-    list(APPEND MAIN_EMBED_FILES "${ALISA_MWW_MODEL}")
+    list(APPEND MAIN_EMBED_FILES "audio/wake_words/alisa_mww.tflite")
     message(STATUS "Embedding experimental Russian wake-word model: alisa_mww.tflite")
 endif()
 
