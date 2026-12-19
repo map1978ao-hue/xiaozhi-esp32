@@ -219,9 +219,22 @@ void RadioPlayer::Stop() {
 }
 
 void RadioPlayer::PauseForVoice() {
+    const auto stations = Stations();
     std::lock_guard<std::mutex> lock(mutex_);
     if (!running_.load() || stop_requested_.load()) {
         return;
+    }
+    // If a station change was already queued, preserve that choice across the pause.
+    if (!pending_station_.empty()) {
+        auto it = std::find_if(stations.begin(), stations.end(), [&](const Station& station) {
+            return station.name == pending_station_;
+        });
+        if (it != stations.end()) {
+            current_station_ = it->name;
+            current_url_ = it->url;
+            current_aac_ = it->aac;
+        }
+        pending_station_.clear();
     }
     voice_paused_ = true;
     resume_after_voice_ = true;
