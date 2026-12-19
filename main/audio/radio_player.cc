@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <memory>
+#include <iterator>
 #include <mutex>
 
 #include <esp_audio_simple_dec.h>
@@ -131,9 +132,10 @@ bool RadioPlayer::Play(const std::string& station_name) {
         return false;
     }
     const auto canonical_name = CanonicalStationName(station_name);
+    const auto requested_name = NormalizeStationName(canonical_name.empty() ? station_name : canonical_name);
     const auto& stations = Stations();
     auto it = std::find_if(stations.begin(), stations.end(), [&](const Station& station) {
-        return canonical_name == station.name;
+        return requested_name == NormalizeStationName(station.name);
     });
     if (it == stations.end()) {
         ESP_LOGW(TAG, "Unknown radio station name: '%s'", station_name.c_str());
