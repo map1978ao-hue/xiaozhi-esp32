@@ -14,6 +14,7 @@
 #include <nvs.h>
 
 #include "board.h"
+#include "application.h"
 #include "esp_ae_rate_cvt.h"
 #include "http.h"
 
@@ -79,6 +80,11 @@ bool RegisterRadioDecoders() {
 
 RadioPlayer::RadioPlayer(AudioService& audio_service) : audio_service_(audio_service) {}
 
+RadioPlayer& GetRadioPlayer() {
+    static RadioPlayer player(Application::GetInstance().GetAudioService());
+    return player;
+}
+
 RadioPlayer::~RadioPlayer() {
     Stop();
 }
@@ -132,10 +138,6 @@ std::vector<RadioPlayer::Station> RadioPlayer::Stations() {
 }
 
 bool RadioPlayer::Play(const std::string& station_name) {
-    if (running_.load()) {
-        ESP_LOGW(TAG, "Cannot start '%s': radio is already running", station_name.c_str());
-        return false;
-    }
     const auto canonical_name = CanonicalStationName(station_name);
     const auto requested_name = NormalizeStationName(canonical_name.empty() ? station_name : canonical_name);
     const auto& stations = Stations();
@@ -149,6 +151,17 @@ bool RadioPlayer::Play(const std::string& station_name) {
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (voice_paused_) {
+            current_station_ = it->name;
+            current_url_ = it->url;
+            current_aac_ = it->aac;
+            resume_after_voice_ = true;
+            return true; // Start the selected station when the voice session ends.
+        }
+        if (running_.load()) {
+            ESP_LOGW(TAG, "Cannot start '%s': radio is already running", station_name.c_str());
+            return false;
+        }
         current_station_ = it->name;
         current_url_ = it->url;
         current_aac_ = it->aac;
@@ -179,6 +192,13 @@ std::string RadioPlayer::NextStation() {
         });
         size_t index = it == stations.end() ? 0 : (static_cast<size_t>(it - stations.begin()) + 1) % stations.size();
         next = stations[index].name;
+        if (voice_paused_) {
+            current_station_ = stations[index].name;
+            current_url_ = stations[index].url;
+            current_aac_ = stations[index].aac;
+            resume_after_voice_ = true;
+            return next;
+        }
         if (was_running) {
             pending_station_ = next;
             stop_requested_.store(true);
@@ -189,7 +209,48 @@ std::string RadioPlayer::NextStation() {
 }
 
 void RadioPlayer::Stop() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        voice_paused_ = false;
+        resume_after_voice_ = false;
+        pending_station_.clear();
+    }
     stop_requested_.store(true);
+}
+
+void RadioPlayer::PauseForVoice() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!running_.load() || stop_requested_.load()) {
+        return;
+    }
+    voice_paused_ = true;
+    resume_after_voice_ = true;
+    stop_requested_.store(true);
+    ESP_LOGI(TAG, "Pausing radio for voice interaction");
+}
+
+void RadioPlayer::ResumeAfterVoice() {
+    std::string station;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!voice_paused_) {
+            return;
+        }
+        voice_paused_ = false;
+        if (running_.load()) {
+            // The stream task is still shutting down; TaskEntry will restart it.
+            resume_after_voice_ = true;
+            return;
+        }
+        if (resume_after_voice_) {
+            resume_after_voice_ = false;
+            station = current_station_;
+        }
+    }
+    if (!station.empty()) {
+        ESP_LOGI(TAG, "Resuming radio after voice interaction: %s", station.c_str());
+        Play(station);
+    }
 }
 
 std::string RadioPlayer::CurrentStation() const {
@@ -205,10 +266,29 @@ void RadioPlayer::TaskEntry(void* arg) {
         std::lock_guard<std::mutex> lock(player->mutex_);
         player->task_handle_ = nullptr;
         player->running_.store(false);
-        next_station.swap(player->pending_station_);
+        if (player->voice_paused_) {
+            // Do not restart the stream until the voice interaction is finished.
+            if (player->resume_after_voice_) {
+                next_station = player->current_station_;
+                player->resume_after_voice_ = false;
+            }
+        } else {
+            next_station.swap(player->pending_station_);
+        }
     }
     if (!next_station.empty()) {
-        player->Play(next_station);
+        // If voice is still active, defer restart until ResumeAfterVoice().
+        bool defer = false;
+        {
+            std::lock_guard<std::mutex> lock(player->mutex_);
+            defer = player->voice_paused_;
+            if (defer) {
+                player->resume_after_voice_ = true;
+            }
+        }
+        if (!defer) {
+            player->Play(next_station);
+        }
     }
     vTaskDelete(nullptr);
 }
