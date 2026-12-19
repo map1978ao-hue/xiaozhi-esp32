@@ -41,5 +41,5 @@ private:
 
     static void TaskEntry(void* arg);
     void Run();
-    static const std::vector<Station>& Stations();
+    static std::vector<Station> Stations();
 };
