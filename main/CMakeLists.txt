@@ -1213,8 +1213,18 @@ endif()
 if(IDF_TARGET STREQUAL "esp32s3")
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_driver_usb_serial_jtag)
 endif()
+# The experimental Russian microWakeWord model is downloaded and verified by the
+# dedicated GitHub Actions branch before configuration. Keep local builds without
+# the optional file working until the detector implementation is enabled.
+set(MAIN_EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS})
+set(ALISA_MWW_MODEL "${CMAKE_CURRENT_LIST_DIR}/audio/wake_words/alisa_mww.tflite")
+if(EXISTS "${ALISA_MWW_MODEL}")
+    list(APPEND MAIN_EMBED_FILES "${ALISA_MWW_MODEL}")
+    message(STATUS "Embedding experimental Russian wake-word model: alisa_mww.tflite")
+endif()
+
 idf_component_register(SRCS ${SOURCES}
-                    EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS}
+                    EMBED_FILES ${MAIN_EMBED_FILES}
                     INCLUDE_DIRS ${INCLUDE_DIRS}
                     WHOLE_ARCHIVE
                     PRIV_REQUIRES
