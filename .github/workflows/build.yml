@@ -1,5 +1,10 @@
 name: Build Boards
 
+# Only the Alice experiment branch cancels its older queued/running builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/feature/alisa-microwakeword-test' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feature/alisa-microwakeword-test' }}
+
 on:
   # Manual runs exercise the full matrix, including CI-specific options.
   workflow_dispatch:
