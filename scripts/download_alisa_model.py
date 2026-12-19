@@ -13,7 +13,7 @@ DESTINATION = pathlib.Path(__file__).resolve().parents[1] / "audio" / "wake_word
 
 
 def git_blob_sha1(data: bytes) -> str:
-    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest()
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + bytes([0]) + data).hexdigest()
 
 
 def main() -> None:
