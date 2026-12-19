@@ -27,11 +27,6 @@ constexpr char kTavilyApiKeyNvsKey[] = "tavily_api_key";
 constexpr char kFirecrawlToolName[] = "self.firecrawl.web_search";
 constexpr char kFirecrawlApiKeyNvsKey[] = "firecrawl_key";
 
-RadioPlayer& GetRadioPlayer() {
-    static RadioPlayer player(Application::GetInstance().GetAudioService());
-    return player;
-}
-
 bool IsValidApiKey(std::string_view key, std::size_t max_length) {
     return key.size() <= max_length &&
            std::all_of(key.begin(), key.end(), [](unsigned char c) { return c > ' ' && c < 0x7f; });
