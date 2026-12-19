@@ -100,6 +100,8 @@ std::vector<RadioPlayer::Station> RadioPlayer::Stations() {
         std::vector<Station> result;
         nvs_handle_t nvs;
         if (nvs_open("radio", NVS_READONLY, &nvs) == ESP_OK) {
+            uint8_t configured = 0;
+            nvs_get_u8(nvs, "configured", &configured);
             for (int i = 0; i < 10; ++i) {
                 char name_key[12], url_key[12];
                 snprintf(name_key, sizeof(name_key), "name%d", i);
@@ -115,6 +117,10 @@ std::vector<RadioPlayer::Station> RadioPlayer::Stations() {
                     url.resize(url_len);
                     if (nvs_get_str(nvs, url_key, url.data(), &url_len) == ESP_OK) url.resize(url_len - 1);
                     else url.clear();
+                }
+                if (configured == 0) {
+                    if (name.empty()) name = defaults[i].name;
+                    if (url.empty()) url = defaults[i].url;
                 }
                 if (!name.empty() && !url.empty()) result.push_back({std::move(name), std::move(url), false});
             }
