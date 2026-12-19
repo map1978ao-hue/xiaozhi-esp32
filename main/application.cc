@@ -2,6 +2,7 @@
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "audio_codec.h"
+#include "audio/radio_player.h"
 #include "board.h"
 #include "cjson_utils.h"
 #include "display.h"
@@ -1033,6 +1034,15 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
 void Application::HandleStateChangedEvent() {
     DeviceState new_state = state_machine_.GetState();
     clock_ticks_ = 0;
+
+    // Stop the radio stream before opening the voice input path. The radio player
+    // remembers the selected station and resumes it when the conversation returns
+    // to Idle, unless the user explicitly stops the radio during the interaction.
+    if (new_state == kDeviceStateConnecting || new_state == kDeviceStateListening) {
+        GetRadioPlayer().PauseForVoice();
+    } else if (new_state == kDeviceStateIdle) {
+        GetRadioPlayer().ResumeAfterVoice();
+    }
     // Any state change invalidates a pending deferred listening start;
     // the Listening case below re-arms it when needed.
     pending_listening_start_ = false;
@@ -1066,17 +1076,13 @@ void Application::HandleStateChangedEvent() {
             display->SetStatus(Lang::Strings::LISTENING);
             display->SetEmotion("neutral");
 
-            // Make sure the audio processor is running
-            if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {
-                // For auto mode, wait for the playback queue to drain before enabling
-                // voice processing. This prevents audio truncation when STOP arrives
-                // late due to network jitter. Instead of blocking the main loop here,
-                // defer the start until MAIN_EVENT_PLAYBACK_DRAINED arrives.
-                if (listening_mode_ == kListeningModeAutoStop && !audio_service_.IsPlaybackIdle()) {
-                    pending_listening_start_ = true;
-                } else {
-                    StartListeningAudio();
-                }
+            // Wait for any buffered radio PCM to leave the speaker before
+            // enabling the microphone path; otherwise the tail of the music can
+            // still be captured as the beginning of the user's question.
+            if (!audio_service_.IsPlaybackIdle()) {
+                pending_listening_start_ = true;
+            } else if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {
+                StartListeningAudio();
             } else {
                 ConfigureWakeWordForListening();
             }

@@ -508,6 +508,122 @@ SaveResult SaveSleep(const Values& submitted) {
 
 namespace {
 
+
+constexpr Translation kRadioTranslations[] = {
+    {"ru-RU", "title", "Радиостанции"},
+    {"ru-RU", "help", "Измените название и ссылку потока. Чтобы удалить станцию, очистите оба поля."},
+    {"ru-RU", "name1.label", "Название станции 1"}, {"ru-RU", "url1.label", "Ссылка потока 1"},
+    {"ru-RU", "name2.label", "Название станции 2"}, {"ru-RU", "url2.label", "Ссылка потока 2"},
+    {"ru-RU", "name3.label", "Название станции 3"}, {"ru-RU", "url3.label", "Ссылка потока 3"},
+    {"ru-RU", "name4.label", "Название станции 4"}, {"ru-RU", "url4.label", "Ссылка потока 4"},
+    {"ru-RU", "name5.label", "Название станции 5"}, {"ru-RU", "url5.label", "Ссылка потока 5"},
+    {"ru-RU", "name6.label", "Название станции 6"}, {"ru-RU", "url6.label", "Ссылка потока 6"},
+    {"ru-RU", "name7.label", "Название станции 7"}, {"ru-RU", "url7.label", "Ссылка потока 7"},
+    {"ru-RU", "name8.label", "Название станции 8"}, {"ru-RU", "url8.label", "Ссылка потока 8"},
+    {"ru-RU", "name9.label", "Название станции 9"}, {"ru-RU", "url9.label", "Ссылка потока 9"},
+    {"ru-RU", "name10.label", "Название станции 10"}, {"ru-RU", "url10.label", "Ссылка потока 10"},
+    {"uk-UA", "title", "Радіостанції"},
+    {"uk-UA", "help", "Змініть назву та посилання потоку. Щоб видалити станцію, очистьте обидва поля."},
+    {"uk-UA", "name1.label", "Назва станції 1"}, {"uk-UA", "url1.label", "Посилання потоку 1"},
+    {"uk-UA", "name2.label", "Назва станції 2"}, {"uk-UA", "url2.label", "Посилання потоку 2"},
+    {"uk-UA", "name3.label", "Назва станції 3"}, {"uk-UA", "url3.label", "Посилання потоку 3"},
+    {"uk-UA", "name4.label", "Назва станції 4"}, {"uk-UA", "url4.label", "Посилання потоку 4"},
+    {"uk-UA", "name5.label", "Назва станції 5"}, {"uk-UA", "url5.label", "Посилання потоку 5"},
+    {"uk-UA", "name6.label", "Назва станції 6"}, {"uk-UA", "url6.label", "Посилання потоку 6"},
+    {"uk-UA", "name7.label", "Назва станції 7"}, {"uk-UA", "url7.label", "Посилання потоку 7"},
+    {"uk-UA", "name8.label", "Назва станції 8"}, {"uk-UA", "url8.label", "Посилання потоку 8"},
+    {"uk-UA", "name9.label", "Назва станції 9"}, {"uk-UA", "url9.label", "Посилання потоку 9"},
+    {"uk-UA", "name10.label", "Назва станції 10"}, {"uk-UA", "url10.label", "Посилання потоку 10"},
+};
+
+constexpr const char* kDefaultRadioNames[] = {
+    "Хіт FM", "Kiss FM", "Radio ROKS", "Мелодія FM", "Lounge FM",
+    "Radio Relax", "Наше Радіо", "Radio Nostalgie (80-90-е)", "Kiss FM Deep", "Радіо Шансон"
+};
+constexpr const char* kDefaultRadioUrls[] = {
+    "https://online.hitfm.ua/HitFM_HD", "https://online.kissfm.ua/KissFM",
+    "https://online.radioroks.ua/RadioROKS_HD", "https://online.melodiafm.ua/MelodiaFM",
+    "https://cast.mediaonline.net.ua/loungefm320", "https://online.radiorelax.ua/RadioRelax",
+    "http://online.nasheradio.ua/NasheRadio", "http://icecast.luxnet.ua/nostalgi",
+    "https://online.kissfm.ua/KissFM_Deep", "https://cast.brg.ua/newshanson_main_public_mp3_hq"
+};
+
+Values LoadRadioStations() {
+    Settings settings("radio", false);
+    const bool configured = settings.GetBool("configured", false);
+    Values values;
+    for (int i = 0; i < 10; ++i) {
+        const auto number = std::to_string(i + 1);
+        const auto name_key = "name" + std::to_string(i);
+        const auto url_key = "url" + std::to_string(i);
+        const std::string default_name = configured ? "" : kDefaultRadioNames[i];
+        const std::string default_url = configured ? "" : kDefaultRadioUrls[i];
+        values["name" + number] = settings.GetString(name_key.c_str(), default_name);
+        values["url" + number] = settings.GetString(url_key.c_str(), default_url);
+    }
+    return values;
+}
+
+SaveResult SaveRadioStations(const Values& submitted) {
+    auto values = LoadRadioStations();
+    for (const auto& [key, value] : submitted) {
+        if (values.contains(key)) values[key] = value;
+    }
+
+    for (int i = 1; i <= 10; ++i) {
+        const auto name = std::get<std::string>(values.at("name" + std::to_string(i)));
+        const auto url = std::get<std::string>(values.at("url" + std::to_string(i)));
+        if (name.empty() && url.empty()) continue;
+        if (name.empty() || name.size() > 48) {
+            return {"name" + std::to_string(i), "Enter a station name (up to 48 bytes), or clear both fields.", "name1.label"};
+        }
+        if (url.size() > 255 || !(url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0)) {
+            return {"url" + std::to_string(i), "Enter a valid HTTP(S) stream URL, or clear both fields.", "url1.label"};
+        }
+    }
+
+    nvs_handle_t nvs;
+    auto result = nvs_open("radio", NVS_READWRITE, &nvs);
+    if (result != ESP_OK) return StorageError(result);
+    for (int i = 0; i < 10 && result == ESP_OK; ++i) {
+        const auto name = std::get<std::string>(values.at("name" + std::to_string(i + 1)));
+        const auto url = std::get<std::string>(values.at("url" + std::to_string(i + 1)));
+        const auto name_key = "name" + std::to_string(i);
+        const auto url_key = "url" + std::to_string(i);
+        if (name.empty() && url.empty()) {
+            auto err = nvs_erase_key(nvs, name_key.c_str());
+            if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) result = err;
+            err = nvs_erase_key(nvs, url_key.c_str());
+            if (result == ESP_OK && err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) result = err;
+        } else {
+            result = nvs_set_str(nvs, name_key.c_str(), name.c_str());
+            if (result == ESP_OK) result = nvs_set_str(nvs, url_key.c_str(), url.c_str());
+        }
+    }
+    if (result == ESP_OK) result = nvs_set_u8(nvs, "configured", 1);
+    if (result == ESP_OK) result = nvs_commit(nvs);
+    nvs_close(nvs);
+    return StorageError(result);
+}
+
+wifi_config::Group RadioStationsGroup() {
+    using namespace wifi_config;
+    std::vector<Field> fields;
+    fields.reserve(20);
+    for (int i = 1; i <= 10; ++i) {
+        const auto number = std::to_string(i);
+        fields.push_back({.id = "name" + number, .label = "Station name " + number, .max_length = 48});
+        fields.push_back({.id = "url" + number, .label = "Stream URL " + number, .max_length = 255});
+    }
+    return {.id = "radio",
+            .title = "Radio stations",
+            .help = "Edit station names and stream URLs. Clear both fields to remove a station.",
+            .fields = std::move(fields),
+            .translations = kRadioTranslations,
+            .load = LoadRadioStations,
+            .save = SaveRadioStations};
+}
+
 wifi_config::Group OtaGroup() {
     using namespace wifi_config;
     return {.id = "ota",
@@ -598,8 +714,9 @@ wifi_config::Group FirecrawlGroup() {
 
 std::vector<wifi_config::Group> MakeXiaozhiPortalSettings() {
     std::vector<wifi_config::Group> groups;
-    groups.reserve(4);
+    groups.reserve(5);
     groups.push_back(OtaGroup());
+    groups.push_back(RadioStationsGroup());
     groups.push_back(SleepGroup());
     groups.push_back(TavilyGroup());
     groups.push_back(FirecrawlGroup());
