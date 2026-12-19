@@ -11,7 +11,10 @@
 #include <esp_vadn_models.h>
 
 #include "audio_service.h"
-#include "wake_words/custom_wake_word.h"\n#ifdef CONFIG_ALISA_MICRO_WAKE_WORD\n#include "wake_words/alisa_wake_word.h"\n#endif
+#include "wake_words/custom_wake_word.h"
+#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
+#include "wake_words/alisa_wake_word.h"
+#endif
 
 #define TAG "AfeAudioEngine"
 
@@ -24,7 +27,8 @@ static constexpr bool kUseAfeForVoiceProcessing = false;
 AfeAudioEngine::AfeAudioEngine() { event_group_ = xEventGroupCreate(); }
 
 AfeAudioEngine::~AfeAudioEngine() {
-    alisa_wake_word_.reset();\n    custom_wake_word_.reset();
+    alisa_wake_word_.reset();
+    custom_wake_word_.reset();
     if (afe_data_ != nullptr) {
         afe_iface_->destroy(afe_data_);
     }
@@ -112,6 +116,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         }
 #endif
     }
+#endif
 
     const bool needs_afe = kUseAfeForVoiceProcessing || wake_detector_ != WakeDetector::kNone;
     if (!needs_afe) {
