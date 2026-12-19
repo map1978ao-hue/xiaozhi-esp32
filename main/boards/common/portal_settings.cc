@@ -550,13 +550,16 @@ constexpr const char* kDefaultRadioUrls[] = {
 
 Values LoadRadioStations() {
     Settings settings("radio", false);
+    const bool configured = settings.GetBool("configured", false);
     Values values;
     for (int i = 0; i < 10; ++i) {
         const auto number = std::to_string(i + 1);
         const auto name_key = "name" + std::to_string(i);
         const auto url_key = "url" + std::to_string(i);
-        values["name" + number] = settings.GetString(name_key.c_str(), kDefaultRadioNames[i]);
-        values["url" + number] = settings.GetString(url_key.c_str(), kDefaultRadioUrls[i]);
+        const std::string default_name = configured ? "" : kDefaultRadioNames[i];
+        const std::string default_url = configured ? "" : kDefaultRadioUrls[i];
+        values["name" + number] = settings.GetString(name_key.c_str(), default_name);
+        values["url" + number] = settings.GetString(url_key.c_str(), default_url);
     }
     return values;
 }
@@ -597,6 +600,7 @@ SaveResult SaveRadioStations(const Values& submitted) {
             if (result == ESP_OK) result = nvs_set_str(nvs, url_key.c_str(), url.c_str());
         }
     }
+    if (result == ESP_OK) result = nvs_set_u8(nvs, "configured", 1);
     if (result == ESP_OK) result = nvs_commit(nvs);
     nvs_close(nvs);
     return StorageError(result);
