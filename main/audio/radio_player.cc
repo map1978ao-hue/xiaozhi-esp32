@@ -83,8 +83,8 @@ RadioPlayer::~RadioPlayer() {
     Stop();
 }
 
-const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
-    static const std::vector<Station> stations = [] {
+std::vector<RadioPlayer::Station> RadioPlayer::Stations() {
+    return [] {
         const Station defaults[] = {
             {"Хіт FM", "https://online.hitfm.ua/HitFM_HD", false},
             {"Kiss FM", "https://online.kissfm.ua/KissFM", false},
@@ -123,7 +123,6 @@ const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
         if (result.empty()) result.assign(std::begin(defaults), std::end(defaults));
         return result;
     }();
-    return stations;
 }
 
 bool RadioPlayer::Play(const std::string& station_name) {
