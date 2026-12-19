@@ -19,6 +19,8 @@ public:
     bool Play(const std::string& station_name);
     std::string NextStation();
     void Stop();
+    void PauseForVoice();
+    void ResumeAfterVoice();
     bool IsPlaying() const { return running_.load() && !stop_requested_.load(); }
     std::string CurrentStation() const;
 
@@ -38,8 +40,13 @@ private:
     std::string current_url_;
     bool current_aac_ = false;
     std::string pending_station_;
+    bool voice_paused_ = false;       // Protected by mutex_
+    bool resume_after_voice_ = false; // Protected by mutex_
 
     static void TaskEntry(void* arg);
     void Run();
     static std::vector<Station> Stations();
 };
+
+// Shared radio instance used by MCP tools and the application state machine.
+RadioPlayer& GetRadioPlayer();
