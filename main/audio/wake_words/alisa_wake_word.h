@@ -8,7 +8,7 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
-#include <freertos/task.h>
+#include <freertos/task.h>\n#include <frontend.h>\n#include <frontend_util.h>
 
 class AlisaWakeWordDetector {
 public:
@@ -45,7 +45,7 @@ private:
     QueueHandle_t queue_{nullptr};
     TaskHandle_t task_{nullptr};
     DetectionCallback callback_;
-    std::atomic<bool> ready_{false};
+    std::atomic<bool> ready_{false};\n    std::atomic<bool> initialization_done_{false};
     std::atomic<bool> stopping_{false};
 
     struct FrontendState* frontend_state_ptr_{nullptr};
