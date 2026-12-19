@@ -1220,6 +1220,12 @@ set(MAIN_EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS})
 set(ALISA_MWW_MODEL "${CMAKE_CURRENT_LIST_DIR}/audio/wake_words/alisa_mww.tflite")
 if(EXISTS "${ALISA_MWW_MODEL}")
     list(APPEND MAIN_EMBED_FILES "audio/wake_words/alisa_mww.tflite")
+    list(APPEND SOURCES "audio/wake_words/alisa_wake_word.cc")
+    list(APPEND MAIN_PRIV_REQUIRES_EXTRA
+        espressif__esp-tflite-micro
+        espressif__esp-nn
+        esphome__esp-micro-speech-features
+    )
     message(STATUS "Embedding experimental Russian wake-word model: alisa_mww.tflite")
 endif()
 
@@ -1254,6 +1260,10 @@ idf_component_register(SRCS ${SOURCES}
                         xiaozhi-fonts
                         ${MAIN_PRIV_REQUIRES_EXTRA}
                     )
+
+if(EXISTS "${ALISA_MWW_MODEL}")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE CONFIG_ALISA_MICRO_WAKE_WORD=1)
+endif()
 
 # Keep project-owned C++ on GNU C++23. ESP-IDF 6 may default to a newer
 # dialect; pin the baseline so main/ does not depend on it.
