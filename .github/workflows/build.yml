@@ -8,6 +8,7 @@ on:
       - main
       - ci/* # for ci test
       - feature/internet-radio # XMC N16R8 validation branch
+      - feature/alisa-microwakeword-test # local Alice wake-word experiment
   pull_request:
     branches:
       - main
@@ -61,7 +62,7 @@ jobs:
           fi
 
           # Always include the N16R8 board config on the dedicated validation branch.
-          if [[ "$GITHUB_REF" == "refs/heads/feature/internet-radio" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/feature/internet-radio" || "$GITHUB_REF" == "refs/heads/feature/alisa-microwakeword-test" ]]; then
             printf 'main/boards/bread-compact-wifi/config.json\n' >> "$CHANGED_FILE"
           fi
 
