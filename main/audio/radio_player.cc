@@ -266,29 +266,17 @@ void RadioPlayer::TaskEntry(void* arg) {
         std::lock_guard<std::mutex> lock(player->mutex_);
         player->task_handle_ = nullptr;
         player->running_.store(false);
-        if (player->voice_paused_) {
-            // Do not restart the stream until the voice interaction is finished.
-            if (player->resume_after_voice_) {
+        if (!player->voice_paused_) {
+            if (!player->pending_station_.empty()) {
+                next_station.swap(player->pending_station_);
+            } else if (player->resume_after_voice_) {
                 next_station = player->current_station_;
                 player->resume_after_voice_ = false;
             }
-        } else {
-            next_station.swap(player->pending_station_);
         }
     }
     if (!next_station.empty()) {
-        // If voice is still active, defer restart until ResumeAfterVoice().
-        bool defer = false;
-        {
-            std::lock_guard<std::mutex> lock(player->mutex_);
-            defer = player->voice_paused_;
-            if (defer) {
-                player->resume_after_voice_ = true;
-            }
-        }
-        if (!defer) {
-            player->Play(next_station);
-        }
+        player->Play(next_station);
     }
     vTaskDelete(nullptr);
 }
