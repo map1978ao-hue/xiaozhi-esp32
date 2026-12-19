@@ -144,6 +144,9 @@ public:
     void SetCallbacks(AudioServiceCallbacks& callbacks);
 
     bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait = false);
+    // Queue decoded PCM for the speaker output task. Samples must already match the codec output format.
+    bool PushPcmToPlaybackQueue(std::vector<int16_t>&& pcm, uint32_t playback_id = 0,
+                                uint32_t media_position_ms = 0, bool wait = true);
     std::unique_ptr<AudioStreamPacket> PopPacketFromSendQueue();
     void PlaySound(const std::string_view& sound);
     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
