@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <numeric>
 
 #include <esp_heap_caps.h>
 #include <esp_log.h>
@@ -108,7 +109,9 @@ bool AlisaWakeWordDetector::Feed(const int16_t* samples, size_t sample_count) {
 }
 
 void AlisaWakeWordDetector::TaskEntry(void* arg) {
-    static_cast<AlisaWakeWordDetector*>(arg)->Task();
+    auto* detector = static_cast<AlisaWakeWordDetector*>(arg);
+    detector->Task();
+    detector->task_ = nullptr;
     vTaskDelete(nullptr);
 }
 
@@ -184,8 +187,8 @@ bool AlisaWakeWordDetector::InitializeModel() {
     ALISA_ADD_OP(SplitV);
 #undef ALISA_ADD_OP
 
-    tflite_->allocator = tflite::MicroAllocator::Create(variable_arena_, kVariableArenaSize);
-    if (tflite_->allocator == nullptr) {
+    tflm_->allocator = tflite::MicroAllocator::Create(variable_arena_, kVariableArenaSize);
+    if (tflm_->allocator == nullptr) {
         ESP_LOGE(TAG, "Failed to create TFLite variable allocator");
         return false;
     }
