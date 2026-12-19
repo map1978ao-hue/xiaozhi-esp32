@@ -231,14 +231,24 @@ void RadioPlayer::Run() {
         return;
     }
 
-    std::vector<uint8_t> input(kHttpBufferSize);
+    std::vector<uint8_t> input(kHttpBufferSize * 2);
+    size_t pending_size = 0;
     std::vector<uint8_t> decoded(kPcmBufferSize);
     esp_ae_rate_cvt_handle_t resampler = nullptr;
     int resampler_input_rate = 0;
     uint32_t media_position_ms = 0;
 
     while (!stop_requested_.load()) {
-        auto read = http->Read(reinterpret_cast<char*>(input.data()), input.size());
+        if (pending_size == input.size()) {
+            if (input.size() >= 65536) {
+                ESP_LOGE(TAG, "MP3 decoder made no progress with %u buffered bytes",
+                         static_cast<unsigned>(pending_size));
+                break;
+            }
+            input.resize(std::min<size_t>(input.size() * 2, 65536));
+        }
+        auto read = http->Read(reinterpret_cast<char*>(input.data() + pending_size),
+                               input.size() - pending_size);
         if (!read) {
             ESP_LOGE(TAG, "Radio stream read error: %s", read.error().ToString().c_str());
             break;
@@ -250,13 +260,14 @@ void RadioPlayer::Run() {
 
         esp_audio_simple_dec_raw_t raw = {
             .buffer = input.data(),
-            .len = static_cast<uint32_t>(*read),
+            .len = static_cast<uint32_t>(pending_size + *read),
             .eos = false,
             .consumed = 0,
             .frame_recover = ESP_AUDIO_SIMPLE_DEC_RECOVERY_NONE,
         };
 
-        while (raw.consumed < raw.len && !stop_requested_.load()) {
+        while (raw.len > 0 && !stop_requested_.load()) {
+            raw.consumed = 0;
             esp_audio_simple_dec_out_t out = {
                 .buffer = decoded.data(),
                 .len = static_cast<uint32_t>(decoded.size()),
@@ -274,10 +285,20 @@ void RadioPlayer::Run() {
                 stop_requested_.store(true);
                 break;
             }
+            if (raw.consumed > raw.len) {
+                ESP_LOGE(TAG, "Radio decoder reported invalid input consumption");
+                stop_requested_.store(true);
+                break;
+            }
             if (out.decoded_size == 0) {
                 if (raw.consumed == 0) {
+                    // The decoder needs more bytes to complete this frame.
+                    // Keep the unconsumed tail and append the next HTTP read.
                     break;
                 }
+                raw.buffer += raw.consumed;
+                raw.len -= raw.consumed;
+                raw.consumed = 0;
                 continue;
             }
 
@@ -346,6 +367,21 @@ void RadioPlayer::Run() {
                 break;
             }
             media_position_ms += static_cast<uint32_t>(sample_count * 1000 / info.sample_rate);
+
+            if (raw.consumed == 0) {
+                // Output without input progress must not spin forever.
+                break;
+            }
+            raw.buffer += raw.consumed;
+            raw.len -= raw.consumed;
+            raw.consumed = 0;
+        }
+
+        // Preserve any incomplete MP3 frame; never overwrite bytes the decoder
+        // has not consumed when the next network chunk arrives.
+        pending_size = raw.len;
+        if (pending_size > 0 && raw.buffer != input.data()) {
+            memmove(input.data(), raw.buffer, pending_size);
         }
     }
 
