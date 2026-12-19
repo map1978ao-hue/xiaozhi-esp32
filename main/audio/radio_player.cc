@@ -10,6 +10,7 @@
 #include <esp_audio_dec_default.h>
 #include <esp_audio_simple_dec_default.h>
 #include <esp_log.h>
+#include <nvs.h>
 
 #include "board.h"
 #include "esp_ae_rate_cvt.h"
@@ -82,18 +83,45 @@ RadioPlayer::~RadioPlayer() {
 }
 
 const std::vector<RadioPlayer::Station>& RadioPlayer::Stations() {
-    static const std::vector<Station> stations = {
-        {"Хіт FM", "https://online.hitfm.ua/HitFM_HD", false},
-        {"Kiss FM", "https://online.kissfm.ua/KissFM", false},
-        {"Radio ROKS", "https://online.radioroks.ua/RadioROKS_HD", false},
-        {"Мелодія FM", "https://online.melodiafm.ua/MelodiaFM", false},
-        {"Lounge FM", "https://cast.mediaonline.net.ua/loungefm320", false},
-        {"Radio Relax", "https://online.radiorelax.ua/RadioRelax", false},
-        {"Наше Радіо", "http://online.nasheradio.ua/NasheRadio", false},
-        {"Radio Nostalgie (80-90-е)", "http://icecast.luxnet.ua/nostalgi", false},
-        {"Kiss FM Deep", "https://online.kissfm.ua/KissFM_Deep", false},
-        {"Радіо Шансон", "https://cast.brg.ua/newshanson_main_public_mp3_hq", false},
-    };
+    static const std::vector<Station> stations = [] {
+        const Station defaults[] = {
+            {"Хіт FM", "https://online.hitfm.ua/HitFM_HD", false},
+            {"Kiss FM", "https://online.kissfm.ua/KissFM", false},
+            {"Radio ROKS", "https://online.radioroks.ua/RadioROKS_HD", false},
+            {"Мелодія FM", "https://online.melodiafm.ua/MelodiaFM", false},
+            {"Lounge FM", "https://cast.mediaonline.net.ua/loungefm320", false},
+            {"Radio Relax", "https://online.radiorelax.ua/RadioRelax", false},
+            {"Наше Радіо", "http://online.nasheradio.ua/NasheRadio", false},
+            {"Radio Nostalgie (80-90-е)", "http://icecast.luxnet.ua/nostalgi", false},
+            {"Kiss FM Deep", "https://online.kissfm.ua/KissFM_Deep", false},
+            {"Радіо Шансон", "https://cast.brg.ua/newshanson_main_public_mp3_hq", false},
+        };
+        std::vector<Station> result;
+        nvs_handle_t nvs;
+        if (nvs_open("radio", NVS_READONLY, &nvs) == ESP_OK) {
+            for (int i = 0; i < 10; ++i) {
+                char name_key[12], url_key[12];
+                snprintf(name_key, sizeof(name_key), "name%d", i);
+                snprintf(url_key, sizeof(url_key), "url%d", i);
+                size_t name_len = 0, url_len = 0;
+                std::string name, url;
+                if (nvs_get_str(nvs, name_key, nullptr, &name_len) == ESP_OK && name_len > 1) {
+                    name.resize(name_len);
+                    if (nvs_get_str(nvs, name_key, name.data(), &name_len) == ESP_OK) name.resize(name_len - 1);
+                    else name.clear();
+                }
+                if (nvs_get_str(nvs, url_key, nullptr, &url_len) == ESP_OK && url_len > 1) {
+                    url.resize(url_len);
+                    if (nvs_get_str(nvs, url_key, url.data(), &url_len) == ESP_OK) url.resize(url_len - 1);
+                    else url.clear();
+                }
+                if (!name.empty() && !url.empty()) result.push_back({std::move(name), std::move(url), false});
+            }
+            nvs_close(nvs);
+        }
+        if (result.empty()) result.assign(std::begin(defaults), std::end(defaults));
+        return result;
+    }();
     return stations;
 }
 
