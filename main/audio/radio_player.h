@@ -24,8 +24,8 @@ public:
 
 private:
     struct Station {
-        const char* name;
-        const char* url;
+        std::string name;
+        std::string url;
         bool aac;
     };
 
