@@ -152,8 +152,8 @@ bool AlisaWakeWordDetector::InitializeModel() {
         return false;
     }
 
-    tensor_arena_ = static_cast<uint8_t*>(heap_caps_malloc(kTensorArenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    variable_arena_ = static_cast<uint8_t*>(heap_caps_malloc(kVariableArenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    tensor_arena_ = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, kTensorArenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    variable_arena_ = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, kVariableArenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (tensor_arena_ == nullptr || variable_arena_ == nullptr) {
         ESP_LOGE(TAG, "Unable to allocate TFLite arenas in PSRAM");
         return false;
