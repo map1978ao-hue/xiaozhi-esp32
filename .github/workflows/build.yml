@@ -136,6 +136,10 @@ jobs:
               print("SUCCESS: XMC JEDEC 0x207018 startup exception applied.")
           PY
 
+      - name: Download and verify Russian Alice wake-word model
+        if: ${{ github.ref == 'refs/heads/feature/alisa-microwakeword-test' && matrix.board == 'bread-compact-wifi' && matrix.name == 'bread-compact-wifi-128x64' }}
+        run: python scripts/download_alisa_model.py
+
       - name: Build current variant
         shell: bash
         env:
