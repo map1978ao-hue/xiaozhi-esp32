@@ -88,7 +88,10 @@ bool AlisaWakeWordDetector::Initialize(DetectionCallback callback) {
         queue_ = nullptr;
         return false;
     }
-    return true;
+    for (int attempt = 0; attempt < 100 && !initialization_done_.load(); ++attempt) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    return ready_.load();
 }
 
 bool AlisaWakeWordDetector::Feed(const int16_t* samples, size_t sample_count) {
@@ -299,9 +302,11 @@ bool AlisaWakeWordDetector::RunInference(const int8_t* feature) {
 void AlisaWakeWordDetector::Task() {
     if (!InitializeModel()) {
         ESP_LOGE(TAG, "Alisa detector initialization failed; wake word unavailable");
+        initialization_done_.store(true);
         return;
     }
     ready_.store(true);
+    initialization_done_.store(true);
     AudioBlock block{};
     int8_t feature[kFeatureSize];
     while (!stopping_.load()) {
