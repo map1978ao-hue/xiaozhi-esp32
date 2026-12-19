@@ -338,6 +338,51 @@ void McpServer::AddCommonTools() {
         SetFirecrawlToolEnabled(*this, true);
     }
 
+    // Internet radio controls
+    AddTool(
+        "self.radio.play",
+        "Start continuous internet radio playback through the device speaker. The built-in default stations are Хіт FM, Kiss FM, Radio ROKS, Мелодія FM, Lounge FM, Radio Relax, Наше Радіо, Radio Nostalgie (80-90-е), Kiss FM Deep, Радіо Шансон. The owner can replace these names and URLs in the phone Wi-Fi configuration portal, so custom station names may also exist. If the user names a custom station, pass that exact name. Russian/Ukrainian spelling variants are accepted for built-in stations, for example Хит FM, Мелодия FM, Наше радио, Радио Шансон. Use self.radio.next to switch to the next configured station.",
+        PropertyList({Property("station", kPropertyTypeString)}),
+        [](const PropertyList& properties) -> ReturnValue {
+            const auto station = properties["station"].value<std::string>();
+            if (!GetRadioPlayer().Play(station)) {
+                return std::string("Could not start station. Check station name, network, or stop the current stream first.");
+            }
+            return std::string("Starting radio station: ") + station;
+        });
+
+    AddTool(
+        "self.radio.next",
+        "Switch internet radio to the next configured station. Wrap around to the first station after the last one. Use for requests such as next station or switch radio station.",
+        PropertyList(),
+        [](const PropertyList& properties) -> ReturnValue {
+            auto next = GetRadioPlayer().NextStation();
+            if (next.empty()) {
+                return std::string("Could not switch to the next radio station.");
+            }
+            return std::string("Switching to radio station: ") + next;
+        });
+
+    AddTool(
+        "self.radio.stop", "Stop internet radio playback.",
+        PropertyList(),
+        [](const PropertyList& properties) -> ReturnValue {
+            GetRadioPlayer().Stop();
+            return true;
+        });
+
+    AddTool(
+        "self.radio.status", "Get the current internet radio playback status.",
+        PropertyList(),
+        [](const PropertyList& properties) -> ReturnValue {
+            auto& radio = GetRadioPlayer();
+            if (!radio.IsPlaying()) {
+                return std::string("Radio is stopped.");
+            }
+            return std::string("Radio is playing: ") + radio.CurrentStation();
+        });
+
+
     // Restore the original tools list to the end of the tools list
     std::lock_guard lock(tools_mutex_);
     tools_.insert(tools_.end(), std::make_move_iterator(original_tools.begin()),
@@ -536,50 +581,6 @@ void McpServer::AddUserOnlyTools() {
 #endif  // CONFIG_LV_USE_SNAPSHOT
     }
 #endif  // HAVE_LVGL
-
-    // Internet radio controls
-    AddTool(
-        "self.radio.play",
-        "Start continuous internet radio playback through the device speaker. The built-in default stations are Хіт FM, Kiss FM, Radio ROKS, Мелодія FM, Lounge FM, Radio Relax, Наше Радіо, Radio Nostalgie (80-90-е), Kiss FM Deep, Радіо Шансон. The owner can replace these names and URLs in the phone Wi-Fi configuration portal, so custom station names may also exist. If the user names a custom station, pass that exact name. Russian/Ukrainian spelling variants are accepted for built-in stations, for example Хит FM, Мелодия FM, Наше радио, Радио Шансон. Use self.radio.next to switch to the next configured station.",
-        PropertyList({Property("station", kPropertyTypeString)}),
-        [](const PropertyList& properties) -> ReturnValue {
-            const auto station = properties["station"].value<std::string>();
-            if (!GetRadioPlayer().Play(station)) {
-                return std::string("Could not start station. Check station name, network, or stop the current stream first.");
-            }
-            return std::string("Starting radio station: ") + station;
-        });
-
-    AddTool(
-        "self.radio.next",
-        "Switch internet radio to the next configured station. Wrap around to the first station after the last one. Use for requests such as next station or switch radio station.",
-        PropertyList(),
-        [](const PropertyList& properties) -> ReturnValue {
-            auto next = GetRadioPlayer().NextStation();
-            if (next.empty()) {
-                return std::string("Could not switch to the next radio station.");
-            }
-            return std::string("Switching to radio station: ") + next;
-        });
-
-    AddTool(
-        "self.radio.stop", "Stop internet radio playback.",
-        PropertyList(),
-        [](const PropertyList& properties) -> ReturnValue {
-            GetRadioPlayer().Stop();
-            return true;
-        });
-
-    AddTool(
-        "self.radio.status", "Get the current internet radio playback status.",
-        PropertyList(),
-        [](const PropertyList& properties) -> ReturnValue {
-            auto& radio = GetRadioPlayer();
-            if (!radio.IsPlaying()) {
-                return std::string("Radio is stopped.");
-            }
-            return std::string("Radio is playing: ") + radio.CurrentStation();
-        });
 
     // Assets download url (always registered — Settings storage works regardless of partition
     // layout)
