@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <string>
+#include <cstring>
 
 #include <esp_err.h>
 #include <esp_log.h>
@@ -19,6 +20,7 @@ LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
 LV_FONT_DECLARE(BUILTIN_ICON_FONT);
 LV_FONT_DECLARE(font_material_symbols_30_1);
 LV_FONT_DECLARE(font_noto_emoji_30_1);
+LV_FONT_DECLARE(lv_font_montserrat_28);
 
 OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
                          int width, int height, bool mirror_x, bool mirror_y)
@@ -146,7 +148,33 @@ bool OledDisplay::Lock(int timeout_ms) { return lvgl_port_lock(timeout_ms); }
 
 void OledDisplay::Unlock() { lvgl_port_unlock(); }
 
+void OledDisplay::SetStatus(const char* status) {
+    if (status == nullptr || status_label_ == nullptr) {
+        return;
+    }
+    // Only the clock/date are shown on this minimalist OLED layout.
+    const size_t len = std::strlen(status);
+    const bool is_time = len == 5 && status[2] == ':';
+    const bool is_date = len == 10 && status[2] == '.' && status[5] == '.';
+    if (!is_time && !is_date) {
+        return;
+    }
+    DisplayLockGuard lock(this);
+    lv_label_set_text(status_label_, status);
+    lv_obj_set_style_text_font(status_label_,
+                               is_time ? &lv_font_montserrat_28
+                                       : static_cast<LvglTheme*>(current_theme_)->text_font()->font(),
+                               0);
+    clock_visible_ = true;
+    if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+        lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 void OledDisplay::SetChatMessage(const char* role, const char* content) {
+    if (height_ == 64) {
+        return;
+    }
     DisplayLockGuard lock(this);
     if (chat_message_label_ == nullptr) {
         return;
@@ -170,6 +198,9 @@ void OledDisplay::SetChatMessage(const char* role, const char* content) {
 }
 
 void OledDisplay::RemoveChatMessage(const char* role, const char* content) {
+    if (height_ == 64) {
+        return;
+    }
     DisplayLockGuard lock(this);
     if (chat_message_label_ == nullptr || content == nullptr) {
         return;
@@ -235,21 +266,23 @@ void OledDisplay::SetupUI_128x64() {
     mute_label_ = lv_label_create(right_icons);
     lv_label_set_text(mute_label_, "");
     lv_obj_set_style_text_font(mute_label_, icon_font, 0);
+    lv_obj_add_flag(mute_label_, LV_OBJ_FLAG_HIDDEN);
 
     battery_label_ = lv_label_create(right_icons);
     lv_label_set_text(battery_label_, "");
     lv_obj_set_style_text_font(battery_label_, icon_font, 0);
+    lv_obj_add_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
 
     /* Layer 2: Status bar - for center text labels */
     status_bar_ = lv_obj_create(screen);
-    lv_obj_set_size(status_bar_, LV_HOR_RES, 16);
+    lv_obj_set_size(status_bar_, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_style_radius(status_bar_, 0, 0);
     lv_obj_set_style_bg_opa(status_bar_, LV_OPA_TRANSP, 0);  // Transparent background
     lv_obj_set_style_border_width(status_bar_, 0, 0);
     lv_obj_set_style_pad_all(status_bar_, 0, 0);
     lv_obj_set_scrollbar_mode(status_bar_, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_layout(status_bar_, LV_LAYOUT_NONE, 0);  // Use absolute positioning
-    lv_obj_align(status_bar_, LV_ALIGN_TOP_MID, 0, 0);        // Overlap with top_bar_
+    lv_obj_align(status_bar_, LV_ALIGN_TOP_MID, 0, 0);        // Full-screen clock overlay
 
     notification_label_ = lv_label_create(status_bar_);
     lv_obj_set_width(notification_label_, LV_HOR_RES);
@@ -264,6 +297,8 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(status_label_, Lang::Strings::INITIALIZING);
     lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_set_style_text_font(status_label_, &lv_font_montserrat_28, 0);
+    lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
 
     /* Content */
     content_ = lv_obj_create(container_);
@@ -276,7 +311,7 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_flex_main_place(content_, LV_FLEX_ALIGN_CENTER, 0);
 
     content_left_ = lv_obj_create(content_);
-    lv_obj_set_size(content_left_, 32, LV_SIZE_CONTENT);
+    lv_obj_set_size(content_left_, LV_HOR_RES, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_all(content_left_, 0, 0);
     lv_obj_set_style_border_width(content_left_, 0, 0);
 
@@ -284,7 +319,8 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_text_font(emotion_label_, large_icon_font, 0);
     lv_label_set_text(emotion_label_, MATERIAL_SYMBOLS_ROBOT_2);
     lv_obj_center(emotion_label_);
-    lv_obj_set_style_pad_top(emotion_label_, 8, 0);
+    lv_obj_set_style_pad_top(emotion_label_, 0, 0);
+    lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
 
     content_right_ = lv_obj_create(content_);
     lv_obj_set_size(content_right_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -424,7 +460,23 @@ bool OledDisplay::SetEmotion(const char* emotion) {
     }
     if (utf8 != nullptr) {
         lv_obj_set_style_text_font(emotion_label_, emotion_font, 0);
-        lv_label_set_text(emotion_label_, utf8);
+        // On the 128x64 board the neutral state is the clock screen. Any active
+        // conversation state is represented by a single centered smile.
+        if (height_ == 64 && std::strcmp(emotion, "neutral") == 0) {
+            lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+            if (clock_visible_) {
+                lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+            }
+        } else {
+            if (height_ == 64) {
+                lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_remove_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_size(content_left_, LV_HOR_RES, LV_SIZE_CONTENT);
+                lv_obj_center(emotion_label_);
+            }
+            lv_label_set_text(emotion_label_, noto_emoji_get_utf8("happy") != nullptr
+                                                  ? noto_emoji_get_utf8("happy") : utf8);
+        }
         return true;
     }
     // Neither font has a glyph for this name, so what is shown is the neutral placeholder and
