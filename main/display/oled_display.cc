@@ -916,3 +916,4 @@ void OledDisplay::SetPowerSaveMode(bool on) {
     }
     LvglDisplay::SetPowerSaveMode(on);
 }
+// Build validation trigger for OLED clock/date spacing.
