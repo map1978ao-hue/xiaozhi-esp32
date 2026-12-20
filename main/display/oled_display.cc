@@ -214,13 +214,10 @@ void OledDisplay::SetStatus(const char* status) {
         return;
     }
 
-    // The Wi-Fi SSID notification takes priority while the device is joining
-    // the network. Do not let the server CONNECTING ticker overlap that screen.
-    // Once the notification expires, a subsequent CONNECTING update is allowed.
-    if (height_ == 64 && std::strcmp(status, Lang::Strings::CONNECTING) == 0 &&
-        wifi_connecting_screen_) {
-        // Keep the server ticker hidden for the entire Wi-Fi joining phase,
-        // even if the temporary SSID notification has already timed out.
+    // Never show the server-connection ticker on the compact OLED.
+    // Wi-Fi association and server startup are separate phases; the ticker
+    // is confusing during boot and can reappear after notification timeout.
+    if (height_ == 64 && std::strcmp(status, Lang::Strings::CONNECTING) == 0) {
         server_connecting_screen_ = false;
         lv_label_set_text(status_label_, "");
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
@@ -231,6 +228,9 @@ void OledDisplay::SetStatus(const char* status) {
     // distinguish listening from speaking without changing application logic.
     speaking_screen_ = (std::strcmp(status, Lang::Strings::SPEAKING) == 0);
     listening_screen_ = (std::strcmp(status, Lang::Strings::LISTENING) == 0);
+    if (height_ == 64 && (speaking_screen_ || listening_screen_)) {
+        interaction_started_ = true;
+    }
 
     const size_t len = std::strlen(status);
     const bool is_time = len == 5 && status[2] == ':';
@@ -724,6 +724,16 @@ bool OledDisplay::SetEmotion(const char* emotion) {
     DisplayLockGuard lock(this);
     if (emotion_label_ == nullptr) {
         return false;
+    }
+
+    // Keep the OLED face completely off during power-up and Wi-Fi boot.
+    // It becomes available only after the first real listening/speaking state.
+    if (height_ == 64 && !interaction_started_ && !muted_) {
+        SetCompactFaceMode(false, false, false);
+        lv_anim_delete(emotion_label_, SetEmotionScale);
+        lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
+        lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+        return true;
     }
 
     if (height_ == 64 && muted_) {
