@@ -209,8 +209,9 @@ void OledDisplay::SetStatus(const char* status) {
     // the network. Do not let the server CONNECTING ticker overlap that screen.
     // Once the notification expires, a subsequent CONNECTING update is allowed.
     if (height_ == 64 && std::strcmp(status, Lang::Strings::CONNECTING) == 0 &&
-        wifi_connecting_screen_ && notification_label_ != nullptr &&
-        !lv_obj_has_flag(notification_label_, LV_OBJ_FLAG_HIDDEN)) {
+        wifi_connecting_screen_) {
+        // Keep the server ticker hidden for the entire Wi-Fi joining phase,
+        // even if the temporary SSID notification has already timed out.
         server_connecting_screen_ = false;
         lv_label_set_text(status_label_, "");
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
@@ -321,7 +322,7 @@ void OledDisplay::SetStatus(const char* status) {
             // Put connection status in a dedicated strip below the Wi-Fi icon.
             // The clock/date labels are shifted down so the two areas do not overlap.
             lv_obj_set_size(status_label_, LV_HOR_RES, 14);
-            lv_obj_set_pos(status_label_, 0, 12);
+            lv_obj_set_pos(status_label_, 0, 11);
             lv_obj_set_style_text_font(status_label_,
                                        static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
             lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
