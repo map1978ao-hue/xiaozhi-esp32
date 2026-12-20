@@ -261,13 +261,17 @@ void OledDisplay::SetStatus(const char* status) {
     }
 
     DisplayLockGuard lock(this);
-    server_connecting_screen_ = !is_time && !is_date &&
-                                std::strcmp(status, Lang::Strings::CONNECTING) == 0;
+    if (!is_time && !is_date) {
+        server_connecting_screen_ =
+            std::strcmp(status, Lang::Strings::CONNECTING) == 0;
+    }
     if (is_time || is_date) {
         wifi_config_screen_ = false;
         clock_visible_ = true;
         date_visible_ = is_date;
-        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        if (!server_connecting_screen_) {
+            lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        }
         if (notification_label_ != nullptr) {
             lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
         }
@@ -313,15 +317,26 @@ void OledDisplay::SetStatus(const char* status) {
         lv_label_set_text(status_label_, status);
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
-        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, server_connecting_screen_ ? -3 : 15);
-        lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
+        if (server_connecting_screen_) {
+            // Share the top row with the Wi-Fi icon: keep the scrolling server
+            // status to its right, leaving the clock/date area completely clear.
+            lv_obj_set_size(status_label_, LV_HOR_RES - 18, 16);
+            lv_obj_set_pos(status_label_, 18, 0);
+            lv_obj_set_style_text_font(status_label_,
+                                       static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
+            lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_LEFT, 0);
+        } else {
+            lv_obj_set_width(status_label_, LV_HOR_RES);
+            lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, 15);
+            lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
+        }
         if (notification_label_ != nullptr && wifi_config_screen_) {
             lv_obj_set_pos(notification_label_, 0, 32);
             lv_obj_set_size(notification_label_, LV_HOR_RES, 32);
         }
     }
     lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-    if (is_time || is_date) {
+    if ((is_time || is_date) && !server_connecting_screen_) {
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
     }
 }
