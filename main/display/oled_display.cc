@@ -233,11 +233,10 @@ void OledDisplay::SetStatus(const char* status) {
     const bool is_time = len == 5 && status[2] == ':';
     const bool is_date = len == 10 && status[2] == '.' && status[5] == '.';
 
-    // Keep the Wi-Fi connection notice clean: clock/date ticker updates can
-    // arrive while Wi-Fi is still joining, but must not replace or overlap it.
-    if (height_ == 64 && wifi_connecting_screen_ && (is_time || is_date)) {
-        // Keep clock/date ticker hidden until the Wi-Fi join finishes and the
-        // server CONNECTING status arrives, even if the temporary notice expires.
+    // Keep the Wi-Fi notice and server-connection ticker clean: clock/date
+    // updates must not replace them or appear underneath them.
+    if (height_ == 64 && (wifi_connecting_screen_ || server_connecting_screen_) &&
+        (is_time || is_date)) {
         return;
     }
 
@@ -271,6 +270,12 @@ void OledDisplay::SetStatus(const char* status) {
     if (!is_time && !is_date) {
         server_connecting_screen_ =
             std::strcmp(status, Lang::Strings::CONNECTING) == 0;
+        if (server_connecting_screen_) {
+            clock_visible_ = false;
+            date_visible_ = false;
+            lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     if (is_time || is_date) {
         wifi_config_screen_ = false;
