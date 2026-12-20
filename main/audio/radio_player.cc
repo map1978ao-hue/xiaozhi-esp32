@@ -269,10 +269,31 @@ void RadioPlayer::PauseForVoice() {
     ESP_LOGI(TAG, "Pausing radio for voice interaction");
 }
 
+void RadioPlayer::OnVoiceResponseStarted() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (start_requested_during_voice_) {
+        voice_response_started_ = true;
+        ESP_LOGI(TAG, "Assistant response started; radio will take over after playback drains");
+    }
+}
+
+bool RadioPlayer::ShouldFinishVoiceAfterPlayback() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return start_requested_during_voice_ && voice_response_started_;
+}
+
+void RadioPlayer::ClearVoiceResponseFinishRequest() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    start_requested_during_voice_ = false;
+    voice_response_started_ = false;
+}
+
 void RadioPlayer::ResumeAfterVoice() {
     std::string station;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        start_requested_during_voice_ = false;
+        voice_response_started_ = false;
         if (!voice_paused_) {
             return;
         }
