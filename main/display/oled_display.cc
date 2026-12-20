@@ -20,7 +20,9 @@ LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
 LV_FONT_DECLARE(BUILTIN_ICON_FONT);
 LV_FONT_DECLARE(font_material_symbols_30_1);
 LV_FONT_DECLARE(font_noto_emoji_30_1);
+LV_FONT_DECLARE(lv_font_montserrat_24);
 LV_FONT_DECLARE(lv_font_montserrat_28);
+LV_FONT_DECLARE(lv_font_montserrat_36);
 
 OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
                          int width, int height, bool mirror_x, bool mirror_y)
@@ -188,8 +190,7 @@ void OledDisplay::SetStatus(const char* status) {
         wifi_config_screen_ = false;
         lv_label_set_text(status_label_, status);
         lv_obj_set_style_text_font(status_label_,
-                                   is_time ? &lv_font_montserrat_28
-                                           : static_cast<LvglTheme*>(current_theme_)->text_font()->font(),
+                                   is_time ? &lv_font_montserrat_36 : &lv_font_montserrat_24,
                                    0);
         lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
         clock_visible_ = true;
