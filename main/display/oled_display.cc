@@ -205,6 +205,18 @@ void OledDisplay::SetStatus(const char* status) {
         return;
     }
 
+    // The Wi-Fi SSID notification takes priority while the device is joining
+    // the network. Do not let the server CONNECTING ticker overlap that screen.
+    // Once the notification expires, a subsequent CONNECTING update is allowed.
+    if (height_ == 64 && std::strcmp(status, Lang::Strings::CONNECTING) == 0 &&
+        wifi_connecting_screen_ && notification_label_ != nullptr &&
+        !lv_obj_has_flag(notification_label_, LV_OBJ_FLAG_HIDDEN)) {
+        server_connecting_screen_ = false;
+        lv_label_set_text(status_label_, "");
+        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+
     // Device state is reported before SetEmotion(), so the face animation can
     // distinguish listening from speaking without changing application logic.
     speaking_screen_ = (std::strcmp(status, Lang::Strings::SPEAKING) == 0);
@@ -293,7 +305,7 @@ void OledDisplay::SetStatus(const char* status) {
         lv_label_set_text(status_label_, status);
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
-        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, server_connecting_screen_ ? 2 : 15);
+        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, server_connecting_screen_ ? 1 : 15);
         lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
         if (notification_label_ != nullptr && wifi_config_screen_) {
             lv_obj_set_pos(notification_label_, 0, 32);
