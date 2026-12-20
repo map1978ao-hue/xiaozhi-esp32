@@ -166,9 +166,7 @@ void OledDisplay::SetStatus(const char* status) {
                                        : static_cast<LvglTheme*>(current_theme_)->text_font()->font(),
                                0);
     clock_visible_ = true;
-    if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
-        lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-    }
+    lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
 }
 
 void OledDisplay::SetChatMessage(const char* role, const char* content) {
