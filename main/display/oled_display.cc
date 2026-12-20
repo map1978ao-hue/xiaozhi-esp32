@@ -229,14 +229,9 @@ void OledDisplay::SetStatus(const char* status) {
     // Keep the Wi-Fi connection notice clean: clock/date ticker updates can
     // arrive while Wi-Fi is still joining, but must not replace or overlap it.
     if (height_ == 64 && wifi_connecting_screen_ && (is_time || is_date)) {
-        const bool wifi_notice_visible =
-            notification_label_ != nullptr &&
-            !lv_obj_has_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
-        if (wifi_notice_visible) {
-            return;
-        }
-        // The Wi-Fi notice has expired; allow the normal clock/date ticker again.
-        wifi_connecting_screen_ = false;
+        // Keep clock/date ticker hidden until the Wi-Fi join finishes and the
+        // server CONNECTING status arrives, even if the temporary notice expires.
+        return;
     }
 
     const char* const setup_messages[] = {
