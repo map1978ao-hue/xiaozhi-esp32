@@ -33,6 +33,8 @@ private:
     bool speaking_screen_ = false;
     bool listening_screen_ = false;
     bool wifi_config_screen_ = false;
+    bool wifi_connecting_screen_ = false;
+    bool server_connecting_screen_ = false;
 
     void SetCompactFaceMode(bool visible, bool listening, bool speaking);
 
@@ -49,6 +51,7 @@ public:
 
     virtual void SetupUI() override;
     virtual void SetStatus(const char* status) override;
+    virtual void ShowNotification(const char* notification, int duration_ms = 3000) override;
     virtual void SetChatMessage(const char* role, const char* content) override;
     virtual void RemoveChatMessage(const char* role, const char* content) override;
     virtual bool SetEmotion(const char* emotion) override;
