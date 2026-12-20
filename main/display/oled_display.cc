@@ -214,14 +214,11 @@ void OledDisplay::SetStatus(const char* status) {
         return;
     }
 
-    // Never show the server-connection ticker on the compact OLED.
-    // Wi-Fi association and server startup are separate phases; the ticker
-    // is confusing during boot and can reappear after notification timeout.
+    // The server CONNECTING state is reported after Wi-Fi association.
+    // Keep the ticker suppressed during the Wi-Fi/SSID notice, then allow it
+    // to appear when the device moves on to connecting to the server.
     if (height_ == 64 && std::strcmp(status, Lang::Strings::CONNECTING) == 0) {
-        server_connecting_screen_ = false;
-        lv_label_set_text(status_label_, "");
-        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-        return;
+        wifi_connecting_screen_ = false;
     }
 
     // Device state is reported before SetEmotion(), so the face animation can
