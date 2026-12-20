@@ -76,7 +76,7 @@ jobs:
           # Keep the full manual matrix out of environment variables.
           python scripts/build.py --select-changed < "$CHANGED_FILE" > "$RUNNER_TEMP/variants.json"
 
-          # The Alisa experiment validates only its target ESP32-S3 board.
+          # Keep this experimental branch focused on its target ESP32-S3 board.
           if [[ "$GITHUB_REF" == "refs/heads/feature/alisa-microwakeword-test" ]]; then
             python - "$RUNNER_TEMP/variants.json" <<'PY'
           import json
@@ -96,7 +96,7 @@ jobs:
                   f"found {len(selected)}"
               )
           path.write_text(json.dumps(selected, separators=(",", ":")))
-          print("Alisa experiment: restricted build matrix to bread-compact-wifi-128x64")
+          print("Target-board validation: restricted build matrix to bread-compact-wifi-128x64")
           PY
           fi
 
@@ -165,10 +165,6 @@ jobs:
               source.write_text(content)
               print("SUCCESS: XMC JEDEC 0x207018 startup exception applied.")
           PY
-
-      - name: Download and verify Russian Alice wake-word model
-        if: ${{ github.ref == 'refs/heads/feature/alisa-microwakeword-test' && matrix.board == 'bread-compact-wifi' && matrix.name == 'bread-compact-wifi-128x64' }}
-        run: python scripts/download_alisa_model.py
 
       - name: Build current variant
         shell: bash
