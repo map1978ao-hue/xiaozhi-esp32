@@ -12,9 +12,6 @@
 
 #include "audio_service.h"
 #include "wake_words/custom_wake_word.h"
-#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
-#include "wake_words/alisa_wake_word.h"
-#endif
 
 #define TAG "AfeAudioEngine"
 
@@ -27,9 +24,6 @@ static constexpr bool kUseAfeForVoiceProcessing = false;
 AfeAudioEngine::AfeAudioEngine() { event_group_ = xEventGroupCreate(); }
 
 AfeAudioEngine::~AfeAudioEngine() {
-#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
-    alisa_wake_word_.reset();
-#endif
     custom_wake_word_.reset();
     if (afe_data_ != nullptr) {
         afe_iface_->destroy(afe_data_);
@@ -87,12 +81,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         }
     }
 
-#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
-    // The experimental branch uses the dedicated Russian microWakeWord model
-    // instead of WakeNet/MultiNet phrase models.
-    wake_detector_ = WakeDetector::kMicroWakeWord;
-    wake_words_ = {"Алиса"};
-#else
     if (multinet_model_name != nullptr) {
         wake_detector_ = WakeDetector::kMultiNet;
         custom_wake_word_ = std::make_unique<CustomWakeWord>();
@@ -118,7 +106,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         }
 #endif
     }
-#endif
 
     const bool needs_afe = kUseAfeForVoiceProcessing || wake_detector_ != WakeDetector::kNone;
     if (!needs_afe) {
@@ -223,25 +210,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     }
     afe_iface_->print_pipeline(afe_data_);
 
-#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
-    alisa_wake_word_ = std::make_unique<AlisaWakeWordDetector>();
-    if (!alisa_wake_word_->Initialize([this]() {
-            last_detected_wake_word_ = "Алиса";
-            xEventGroupClearBits(event_group_, kWakeWordEnabled);
-            UpdateActiveState();
-            if (wake_word_detected_callback_) {
-                wake_word_detected_callback_(last_detected_wake_word_);
-            }
-        })) {
-        ESP_LOGE(TAG, "Failed to initialize Russian Alisa wake-word detector");
-        alisa_wake_word_.reset();
-        afe_iface_->destroy(afe_data_);
-        afe_data_ = nullptr;
-        afe_iface_ = nullptr;
-        return false;
-    }
-#endif
-
     if (processing_task_stack_ == nullptr) {
         processing_task_stack_ = static_cast<StackType_t*>(
             heap_caps_malloc(kProcessingTaskStackSize, MALLOC_CAP_SPIRAM));
@@ -278,9 +246,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
 
     const char* detector = wake_detector_ == WakeDetector::kWakeNet
                                ? "WakeNet"
-                               : (wake_detector_ == WakeDetector::kMultiNet
-                                      ? "MultiNet"
-                                      : (wake_detector_ == WakeDetector::kMicroWakeWord ? "microWakeWord (Алиса)" : "none"));
+                               : (wake_detector_ == WakeDetector::kMultiNet ? "MultiNet" : "none");
     ESP_LOGI(TAG, "Initialized FD AFE, detector: %s, NS: off, feed: %d, fetch: %d", detector,
              afe_iface_->get_feed_chunksize(afe_data_), afe_iface_->get_fetch_chunksize(afe_data_));
     ESP_LOGI(TAG, "After AFE create: free=%u min=%u largest=%u",
@@ -499,15 +465,6 @@ void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
         custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));
         return;
     }
-#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
-    if (wake_detector_ == WakeDetector::kMicroWakeWord) {
-        if (alisa_wake_word_ != nullptr) {
-            alisa_wake_word_->Feed(result->data, result->data_size / sizeof(int16_t));
-        }
-        return;
-    }
-#endif
-
 #if CONFIG_SEND_WAKE_WORD_DATA
     wake_word_audio_cache_.Store(result->data, result->data_size / sizeof(int16_t));
 #endif
