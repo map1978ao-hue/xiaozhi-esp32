@@ -23,6 +23,11 @@ LV_FONT_DECLARE(font_noto_emoji_30_1);
 LV_FONT_DECLARE(lv_font_montserrat_24);
 LV_FONT_DECLARE(lv_font_montserrat_28);
 LV_FONT_DECLARE(lv_font_montserrat_36);
+LV_FONT_DECLARE(lv_font_montserrat_44);
+
+static void SetEmotionScale(void* object, int32_t scale) {
+    lv_obj_set_style_transform_scale(static_cast<lv_obj_t*>(object), scale, 0);
+}
 
 OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
                          int width, int height, bool mirror_x, bool mirror_y)
@@ -154,12 +159,15 @@ void OledDisplay::SetStatus(const char* status) {
     if (status == nullptr || status_label_ == nullptr) {
         return;
     }
+
+    // Device state is reported before SetEmotion(). Only animate the face while
+    // the assistant is speaking, not while the microphone is listening.
+    speaking_screen_ = (std::strcmp(status, Lang::Strings::SPEAKING) == 0);
+
     const size_t len = std::strlen(status);
     const bool is_time = len == 5 && status[2] == ':';
     const bool is_date = len == 10 && status[2] == '.' && status[5] == '.';
 
-    // Keep setup and Wi-Fi provisioning messages on the small OLED. Runtime
-    // conversation labels (Listening/Speaking/Standby) remain intentionally hidden.
     const char* const setup_messages[] = {
         Lang::Strings::INITIALIZING,
         Lang::Strings::LOADING_PROTOCOL,
@@ -188,14 +196,37 @@ void OledDisplay::SetStatus(const char* status) {
     DisplayLockGuard lock(this);
     if (is_time || is_date) {
         wifi_config_screen_ = false;
-        lv_label_set_text(status_label_, status);
-        lv_obj_set_style_text_font(status_label_,
-                                   is_time ? &lv_font_montserrat_36 : &lv_font_montserrat_24,
-                                   0);
-        lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
         clock_visible_ = true;
+        date_visible_ = is_date;
+        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        if (notification_label_ != nullptr) {
+            lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+        }
+
+        if (is_time) {
+            lv_label_set_text(clock_label_, status);
+            lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_style_text_font(clock_label_, &lv_font_montserrat_44, 0);
+            lv_obj_align(clock_label_, LV_ALIGN_CENTER, 0, 6);
+            lv_obj_remove_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_label_set_text(date_label_, status);
+            lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_style_text_font(date_label_, &lv_font_montserrat_36, 0);
+            lv_label_set_long_mode(date_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+            // Slow, readable ticker; LVGL animates only this label.
+            lv_obj_set_style_anim_duration(date_label_,
+                                           lv_anim_speed_clamped(18, 300, 60000),
+                                           LV_PART_MAIN);
+            lv_obj_align(date_label_, LV_ALIGN_CENTER, 0, 13);
+            lv_obj_remove_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
+        }
     } else {
+        clock_visible_ = false;
+        date_visible_ = false;
         wifi_config_screen_ = (std::strcmp(status, Lang::Strings::WIFI_CONFIG_MODE) == 0);
+        lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(status_label_, status);
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
@@ -207,8 +238,10 @@ void OledDisplay::SetStatus(const char* status) {
         }
     }
     lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+    if (is_time || is_date) {
+        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+    }
 }
-
 void OledDisplay::SetChatMessage(const char* role, const char* content) {
     if (height_ == 64) {
         // The only chat text retained on the compact OLED is the Wi-Fi portal
@@ -355,6 +388,20 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_align(notification_label_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
 
+    // Separate clock and date labels let each use its own size and position.
+    clock_label_ = lv_label_create(status_bar_);
+    lv_obj_set_size(clock_label_, LV_HOR_RES, LV_SIZE_CONTENT);
+    lv_obj_set_style_text_align(clock_label_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(clock_label_, "00:00");
+    lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+
+    date_label_ = lv_label_create(status_bar_);
+    lv_obj_set_size(date_label_, LV_HOR_RES, LV_SIZE_CONTENT);
+    lv_obj_set_style_text_align(date_label_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(date_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_label_set_text(date_label_, "00.00.0000");
+    lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
+
     status_label_ = lv_label_create(status_bar_);
     lv_obj_set_width(status_label_, LV_HOR_RES);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
@@ -499,56 +546,89 @@ bool OledDisplay::SetEmotion(const char* emotion) {
         utf8 = material_symbols_get_utf8(emotion);
         emotion_font = lvgl_theme->large_icon_font()->font();
     }
+
     DisplayLockGuard lock(this);
     if (emotion_label_ == nullptr) {
         return false;
     }
-    // On the compact OLED, mute state takes over the full central display.
-    // The corner mute label is not created for this layout.
+
     if (height_ == 64 && muted_) {
+        lv_anim_delete(emotion_label_, SetEmotionScale);
+        lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
         lv_obj_set_style_text_font(emotion_label_, lvgl_theme->large_icon_font()->font(), 0);
         lv_label_set_text(emotion_label_, MATERIAL_SYMBOLS_VOLUME_OFF);
+        lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_size(content_left_, LV_HOR_RES, LV_SIZE_CONTENT);
         lv_obj_center(emotion_label_);
         return true;
     }
-    // During Wi-Fi provisioning the title and portal address take priority over
-    // the animated face; do not let Alert("gear") hide the setup instructions.
+
+    // During Wi-Fi provisioning the setup text and portal address have priority.
     if (height_ == 64 && wifi_config_screen_) {
+        lv_anim_delete(emotion_label_, SetEmotionScale);
+        lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
         lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         return true;
     }
+
     if (utf8 != nullptr) {
         lv_obj_set_style_text_font(emotion_label_, emotion_font, 0);
-        // On the 128x64 board the neutral state is the clock screen. Any active
-        // conversation state is represented by a single centered smile.
         if (height_ == 64 && std::strcmp(emotion, "neutral") == 0) {
+            lv_anim_delete(emotion_label_, SetEmotionScale);
+            lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
             lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
             if (clock_visible_) {
-                lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+                if (date_visible_) {
+                    lv_obj_remove_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
+                } else {
+                    lv_obj_remove_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+                }
             }
         } else {
             if (height_ == 64) {
+                lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
                 lv_obj_remove_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
                 lv_obj_set_size(content_left_, LV_HOR_RES, LV_SIZE_CONTENT);
                 lv_obj_center(emotion_label_);
+                // Scale the existing emoji font to approximately twice its normal size.
+                lv_obj_set_style_transform_pivot_x(emotion_label_, lv_pct(50), 0);
+                lv_obj_set_style_transform_pivot_y(emotion_label_, lv_pct(50), 0);
+                lv_obj_set_style_transform_scale(emotion_label_, 512, 0);
+                lv_label_set_text(emotion_label_, noto_emoji_get_utf8("happy") != nullptr
+                                                      ? noto_emoji_get_utf8("happy") : utf8);
+                lv_anim_delete(emotion_label_, SetEmotionScale);
+                if (speaking_screen_) {
+                    lv_anim_t anim;
+                    lv_anim_init(&anim);
+                    lv_anim_set_var(&anim, emotion_label_);
+                    lv_anim_set_exec_cb(&anim, SetEmotionScale);
+                    lv_anim_set_values(&anim, 480, 560);
+                    lv_anim_set_time(&anim, 700);
+                    lv_anim_set_playback_time(&anim, 700);
+                    lv_anim_set_repeat_count(&anim, LV_ANIM_REPEAT_INFINITE);
+                    lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
+                    lv_anim_start(&anim);
+                }
+            } else {
+                lv_label_set_text(emotion_label_, utf8);
             }
-            lv_label_set_text(emotion_label_, noto_emoji_get_utf8("happy") != nullptr
-                                                  ? noto_emoji_get_utf8("happy") : utf8);
         }
         return true;
     }
-    // Neither font has a glyph for this name, so what is shown is the neutral placeholder and
-    // not the emotion that was asked for.
+
+    lv_anim_delete(emotion_label_, SetEmotionScale);
+    lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
     lv_obj_set_style_text_font(emotion_label_, lvgl_theme->emoji_font()->font(), 0);
     lv_label_set_text(emotion_label_, NOTO_EMOJI_NEUTRAL);
     return false;
 }
-
 void OledDisplay::OnMuteStateChanged(bool muted) {
     if (height_ != 64) {
         return;
