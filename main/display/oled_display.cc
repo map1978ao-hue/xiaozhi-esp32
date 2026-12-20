@@ -280,7 +280,7 @@ void OledDisplay::SetStatus(const char* status) {
             lv_label_set_text(clock_label_, status);
             lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_text_font(clock_label_, &lv_font_montserrat_48, 0);
-            lv_obj_align(clock_label_, LV_ALIGN_CENTER, 0, 8);
+            lv_obj_align(clock_label_, LV_ALIGN_CENTER, 0, 20);
             lv_obj_remove_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
         } else {
             // Keep separators close to the digits. The previous two-space padding
@@ -304,7 +304,7 @@ void OledDisplay::SetStatus(const char* status) {
             lv_obj_set_style_anim_duration(date_label_,
                                            lv_anim_speed_clamped(18, 300, 60000),
                                            LV_PART_MAIN);
-            lv_obj_align(date_label_, LV_ALIGN_CENTER, 0, 10);
+            lv_obj_align(date_label_, LV_ALIGN_CENTER, 0, 22);
             lv_obj_remove_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
         }
     } else {
@@ -318,13 +318,13 @@ void OledDisplay::SetStatus(const char* status) {
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
         if (server_connecting_screen_) {
-            // Share the top row with the Wi-Fi icon: keep the scrolling server
-            // status to its right, leaving the clock/date area completely clear.
-            lv_obj_set_size(status_label_, LV_HOR_RES - 18, 16);
-            lv_obj_set_pos(status_label_, 18, 0);
+            // Put connection status in a dedicated strip below the Wi-Fi icon.
+            // The clock/date labels are shifted down so the two areas do not overlap.
+            lv_obj_set_size(status_label_, LV_HOR_RES, 14);
+            lv_obj_set_pos(status_label_, 0, 16);
             lv_obj_set_style_text_font(status_label_,
                                        static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
-            lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
         } else {
             lv_obj_set_width(status_label_, LV_HOR_RES);
             lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, 15);
