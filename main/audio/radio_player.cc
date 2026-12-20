@@ -160,7 +160,10 @@ bool RadioPlayer::Play(const std::string& station_name) {
             // defer playback until the application returns to Idle.
             voice_paused_ = true;
             resume_after_voice_ = true;
-            ESP_LOGI(TAG, "Deferring radio start until voice session ends: %s", it->name.c_str());
+            start_requested_during_voice_ = true;
+            voice_response_started_ = false;
+            ESP_LOGI(TAG, "Radio requested during voice session; waiting for assistant playback to finish: %s",
+                     it->name.c_str());
             return true;
         }
         if (running_.load()) {
