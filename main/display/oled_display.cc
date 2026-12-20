@@ -248,6 +248,8 @@ void OledDisplay::SetStatus(const char* status) {
                     spaced_date += *p;
                 }
             }
+            // Add a wider blank interval between circular repetitions of the date.
+            spaced_date += "        ";
             lv_label_set_text(date_label_, spaced_date.c_str());
             lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_text_font(date_label_, &lv_font_montserrat_44, 0);
@@ -759,6 +761,14 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
         lv_anim_set_path_cb(&mouth_anim, lv_anim_path_ease_in_out);
         lv_anim_start(&mouth_anim);
     } else if (listening) {
+        // A clearly visible, relaxed smile while the device is listening.
+        // Speaking mouth animation above remains unchanged.
+        lv_obj_set_width(face_mouth_, 26);
+        lv_obj_set_height(face_mouth_, 8);
+        lv_obj_set_style_border_side(face_mouth_, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_bg_opa(face_mouth_, LV_OPA_TRANSP, 0);
+        lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 14);
+
         for (int i = 0; i < 4; ++i) {
             auto* wave = listening_waves_[i];
             if (wave == nullptr) {
