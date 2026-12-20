@@ -216,22 +216,25 @@ void LvglDisplay::UpdateStatusBar(bool update_all) {
     // Update time — show HH:MM when idle; refresh immediately on state
     // transitions (update_all=true) and on every minute change thereafter.
     if (app.GetDeviceState() == kDeviceStateIdle) {
-        time_t now = time(NULL);
-        struct tm* tm_now = localtime(&now);
-        if (tm_now->tm_year >= 2025 - 1900) {
-            int cur_min = tm_now->tm_hour * 60 + tm_now->tm_min;
-            if (update_all || cur_min != last_displayed_clock_min_) {
-                last_displayed_clock_min_ = cur_min;
-                char time_str[16];
-                strftime(time_str, sizeof(time_str), "%H:%M", tm_now);
-                SetStatus(time_str);
+        time_t now = time(nullptr);
+        struct tm tm_now = {};
+        localtime_r(&now, &tm_now);
+        if (tm_now.tm_year >= 2025 - 1900) {
+            // Alternate between the clock and date every 30 seconds.
+            int cur_slot = static_cast<int>((now / 30) % 2);
+            if (update_all || cur_slot != last_displayed_clock_slot_) {
+                last_displayed_clock_slot_ = cur_slot;
+                char clock_text[16];
+                strftime(clock_text, sizeof(clock_text),
+                         cur_slot == 0 ? "%H:%M" : "%d.%m.%Y", &tm_now);
+                SetStatus(clock_text);
             }
         } else {
-            ESP_LOGW(TAG, "System time not set (tm_year=%d)", tm_now->tm_year);
+            ESP_LOGW(TAG, "System time not set (tm_year=%d)", tm_now.tm_year);
         }
     } else {
-        // Reset so the clock re-appears immediately when idle resumes.
-        last_displayed_clock_min_ = -1;
+        // Reset so the clock/date reappears immediately when idle resumes.
+        last_displayed_clock_slot_ = -1;
     }
 
     esp_pm_lock_acquire(pm_lock_);
