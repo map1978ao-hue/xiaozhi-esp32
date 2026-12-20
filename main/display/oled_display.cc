@@ -683,7 +683,8 @@ bool OledDisplay::SetEmotion(const char* emotion) {
 
     if (utf8 != nullptr) {
         lv_obj_set_style_text_font(emotion_label_, emotion_font, 0);
-        if (height_ == 64 && std::strcmp(emotion, "neutral") == 0) {
+        if (height_ == 64 && std::strcmp(emotion, "neutral") == 0 &&
+            !listening_screen_ && !speaking_screen_) {
             SetCompactFaceMode(false, false, false);
             lv_anim_delete(emotion_label_, SetEmotionScale);
             lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
