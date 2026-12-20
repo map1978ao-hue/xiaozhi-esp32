@@ -47,8 +47,12 @@ static void SetMouthHeight(void* object, int32_t height) {
     lv_obj_align(mouth, LV_ALIGN_CENTER, 0, 15);
 }
 
-static void SetWaveX(void* object, int32_t x) {
-    lv_obj_set_x(static_cast<lv_obj_t*>(object), x);
+static void SetWaveScale(void* object, int32_t scale) {
+    lv_obj_set_style_transform_scale(static_cast<lv_obj_t*>(object), scale, 0);
+}
+
+static void SetWaveOpacity(void* object, int32_t opacity) {
+    lv_obj_set_style_opa(static_cast<lv_obj_t*>(object), static_cast<lv_opa_t>(opacity), 0);
 }
 
 OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
@@ -233,12 +237,13 @@ void OledDisplay::SetStatus(const char* status) {
             lv_obj_align(clock_label_, LV_ALIGN_CENTER, 0, 8);
             lv_obj_remove_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
         } else {
-            // Add visual breathing room around date separators (DD  .  MM  .  YYYY).
+            // Keep separators close to the digits. The previous two-space padding
+            // made the circular ticker unnecessarily long and created a large loop gap.
             std::string spaced_date;
-            spaced_date.reserve(std::strlen(status) + 8);
+            spaced_date.reserve(std::strlen(status) + 4);
             for (const char* p = status; *p; ++p) {
                 if (*p == '.') {
-                    spaced_date += "  .  ";
+                    spaced_date += " . ";
                 } else {
                     spaced_date += *p;
                 }
@@ -506,18 +511,19 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_border_side(face_mouth_, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 15);
 
-    // Four short semicircular listening waves, kept outside the face outline.
+    // Four short listening wavelets pulse outward on both sides of the face.
+    // Scaling and fading them in place avoids the previous awkward sideways sliding.
     for (int i = 0; i < 4; ++i) {
         listening_waves_[i] = lv_arc_create(status_bar_);
         const bool outer = (i % 2) == 1;
-        lv_obj_set_size(listening_waves_[i], outer ? 20 : 14, outer ? 34 : 26);
-        lv_arc_set_rotation(listening_waves_[i], 0);
-        if (i < 2) {
-            lv_arc_set_angles(listening_waves_[i], 300, 420);
-            lv_obj_set_pos(listening_waves_[i], outer ? 8 : 14, outer ? 15 : 19);
-        } else {
+        const bool left_side = i < 2;
+        lv_obj_set_size(listening_waves_[i], outer ? 18 : 13, outer ? 32 : 25);
+        if (left_side) {
             lv_arc_set_angles(listening_waves_[i], 120, 240);
-            lv_obj_set_pos(listening_waves_[i], outer ? 100 : 100, outer ? 15 : 19);
+            lv_obj_set_pos(listening_waves_[i], outer ? 5 : 18, 16);
+        } else {
+            lv_arc_set_angles(listening_waves_[i], 300, 420);
+            lv_obj_set_pos(listening_waves_[i], outer ? 105 : 97, 16);
         }
         lv_obj_set_style_arc_width(listening_waves_[i], 2, LV_PART_MAIN);
         lv_obj_set_style_arc_color(listening_waves_[i], lv_color_black(), LV_PART_MAIN);
@@ -525,6 +531,8 @@ void OledDisplay::SetupUI_128x64() {
         lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_INDICATOR);
         lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(listening_waves_[i], 0, 0);
+        lv_obj_set_style_transform_scale(listening_waves_[i], 256, 0);
+        lv_obj_set_style_opa(listening_waves_[i], LV_OPA_COVER, 0);
         lv_obj_add_flag(listening_waves_[i], LV_OBJ_FLAG_HIDDEN);
     }
 
@@ -714,7 +722,10 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
     lv_anim_delete(face_mouth_, SetMouthHeight);
     for (auto* wave : listening_waves_) {
         if (wave != nullptr) {
-            lv_anim_delete(wave, SetWaveX);
+            lv_anim_delete(wave, SetWaveScale);
+            lv_anim_delete(wave, SetWaveOpacity);
+            lv_obj_set_style_transform_scale(wave, 256, 0);
+            lv_obj_set_style_opa(wave, LV_OPA_COVER, 0);
             lv_obj_add_flag(wave, LV_OBJ_FLAG_HIDDEN);
         }
     }
@@ -754,21 +765,32 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
                 continue;
             }
             lv_obj_remove_flag(wave, LV_OBJ_FLAG_HIDDEN);
-            lv_anim_t wave_anim;
-            lv_anim_init(&wave_anim);
-            lv_anim_set_var(&wave_anim, wave);
-            lv_anim_set_exec_cb(&wave_anim, SetWaveX);
-            const bool left_side = i < 2;
-            const bool outer = (i % 2) == 1;
-            const int start_x = left_side ? (outer ? 6 : 12) : (outer ? 102 : 102);
-            const int end_x = left_side ? (outer ? 10 : 16) : (outer ? 98 : 98);
-            lv_anim_set_values(&wave_anim, start_x, end_x);
-            lv_anim_set_time(&wave_anim, 1500);
-            lv_anim_set_playback_time(&wave_anim, 1500);
-            lv_anim_set_delay(&wave_anim, i * 180);
-            lv_anim_set_repeat_count(&wave_anim, LV_ANIM_REPEAT_INFINITE);
-            lv_anim_set_path_cb(&wave_anim, lv_anim_path_ease_in_out);
-            lv_anim_start(&wave_anim);
+
+            // Each wave grows slightly and fades, then returns smoothly.
+            // Staggering the two sides gives a soft, attentive listening pulse.
+            lv_anim_t scale_anim;
+            lv_anim_init(&scale_anim);
+            lv_anim_set_var(&scale_anim, wave);
+            lv_anim_set_exec_cb(&scale_anim, SetWaveScale);
+            lv_anim_set_values(&scale_anim, 230, 390);
+            lv_anim_set_time(&scale_anim, 850);
+            lv_anim_set_playback_time(&scale_anim, 850);
+            lv_anim_set_delay(&scale_anim, i * 210);
+            lv_anim_set_repeat_count(&scale_anim, LV_ANIM_REPEAT_INFINITE);
+            lv_anim_set_path_cb(&scale_anim, lv_anim_path_ease_in_out);
+            lv_anim_start(&scale_anim);
+
+            lv_anim_t opacity_anim;
+            lv_anim_init(&opacity_anim);
+            lv_anim_set_var(&opacity_anim, wave);
+            lv_anim_set_exec_cb(&opacity_anim, SetWaveOpacity);
+            lv_anim_set_values(&opacity_anim, LV_OPA_COVER, 35);
+            lv_anim_set_time(&opacity_anim, 850);
+            lv_anim_set_playback_time(&opacity_anim, 850);
+            lv_anim_set_delay(&opacity_anim, i * 210);
+            lv_anim_set_repeat_count(&opacity_anim, LV_ANIM_REPEAT_INFINITE);
+            lv_anim_set_path_cb(&opacity_anim, lv_anim_path_ease_in_out);
+            lv_anim_start(&opacity_anim);
         }
     }
 }
