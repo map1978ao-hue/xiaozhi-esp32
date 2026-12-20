@@ -1050,6 +1050,8 @@ void Application::HandleStateChangedEvent() {
     // to Idle, unless the user explicitly stops the radio during the interaction.
     if (new_state == kDeviceStateConnecting || new_state == kDeviceStateListening) {
         GetRadioPlayer().PauseForVoice();
+    } else if (new_state == kDeviceStateSpeaking) {
+        GetRadioPlayer().OnVoiceResponseStarted();
     } else if (new_state == kDeviceStateIdle) {
         GetRadioPlayer().ResumeAfterVoice();
     }
