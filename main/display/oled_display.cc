@@ -502,6 +502,17 @@ bool OledDisplay::SetEmotion(const char* emotion) {
     if (emotion_label_ == nullptr) {
         return false;
     }
+    // On the compact OLED, mute state takes over the full central display.
+    // The corner mute label is not created for this layout.
+    if (height_ == 64 && muted_) {
+        lv_obj_set_style_text_font(emotion_label_, lvgl_theme->large_icon_font()->font(), 0);
+        lv_label_set_text(emotion_label_, MATERIAL_SYMBOLS_VOLUME_OFF);
+        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(content_left_, LV_HOR_RES, LV_SIZE_CONTENT);
+        lv_obj_center(emotion_label_);
+        return true;
+    }
     // During Wi-Fi provisioning the title and portal address take priority over
     // the animated face; do not let Alert("gear") hide the setup instructions.
     if (height_ == 64 && wifi_config_screen_) {
@@ -535,6 +546,16 @@ bool OledDisplay::SetEmotion(const char* emotion) {
     lv_obj_set_style_text_font(emotion_label_, lvgl_theme->emoji_font()->font(), 0);
     lv_label_set_text(emotion_label_, NOTO_EMOJI_NEUTRAL);
     return false;
+}
+
+void OledDisplay::OnMuteStateChanged(bool muted) {
+    if (height_ != 64) {
+        return;
+    }
+    // Reuse the existing centered emotion label; no extra LVGL object is allocated.
+    // SetEmotion() renders the mute glyph while muted_ is true and restores the
+    // normal idle face/clock when the output volume is restored.
+    SetEmotion("neutral");
 }
 
 void OledDisplay::SetTheme(Theme* theme) {

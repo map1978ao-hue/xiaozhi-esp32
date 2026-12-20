@@ -196,21 +196,21 @@ void LvglDisplay::UpdateStatusBar(bool update_all) {
     auto& board = Board::GetInstance();
     auto codec = board.GetAudioCodec();
 
-    // Update mute icon
+    // Track mute state even on compact OLEDs that do not create a corner mute label.
+    bool mute_state_changed = false;
     {
         DisplayLockGuard lock(this);
-        if (mute_label_ == nullptr) {
-            return;
+        const bool now_muted = codec->output_volume() == 0;
+        if (now_muted != muted_) {
+            muted_ = now_muted;
+            mute_state_changed = true;
+            if (mute_label_ != nullptr) {
+                lv_label_set_text(mute_label_, muted_ ? MATERIAL_SYMBOLS_VOLUME_OFF : "");
+            }
         }
-
-        // Update icon if mute state changes
-        if (codec->output_volume() == 0 && !muted_) {
-            muted_ = true;
-            lv_label_set_text(mute_label_, MATERIAL_SYMBOLS_VOLUME_OFF);
-        } else if (codec->output_volume() > 0 && muted_) {
-            muted_ = false;
-            lv_label_set_text(mute_label_, "");
-        }
+    }
+    if (mute_state_changed) {
+        OnMuteStateChanged(muted_);
     }
 
     // Update time — show HH:MM when idle; refresh immediately on state
