@@ -190,6 +190,15 @@ void OledDisplay::ShowNotification(const char* notification, int duration_ms) {
     const std::string wifi_prefix(Lang::Strings::CONNECT_TO);
     wifi_connecting_screen_ = !wifi_prefix.empty() &&
                               message.compare(0, wifi_prefix.size(), wifi_prefix) == 0;
+    if (height_ == 64 && wifi_connecting_screen_) {
+        // Clear any previous server ticker before the base notification timer
+        // can reveal the status label again after the SSID notice expires.
+        server_connecting_screen_ = false;
+        if (status_label_ != nullptr) {
+            lv_label_set_text(status_label_, "");
+            lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     LvglDisplay::ShowNotification(notification, duration_ms);
 
     if (height_ == 64 && wifi_connecting_screen_) {
