@@ -149,14 +149,19 @@ bool RadioPlayer::Play(const std::string& station_name) {
         return false;
     }
 
+    const auto device_state = Application::GetInstance().GetDeviceState();
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (voice_paused_) {
+        if (voice_paused_ || device_state != kDeviceStateIdle) {
             current_station_ = it->name;
             current_url_ = it->url;
             current_aac_ = it->aac;
+            // If the user requests radio while a voice session is still active,
+            // defer playback until the application returns to Idle.
+            voice_paused_ = true;
             resume_after_voice_ = true;
-            return true; // Start the selected station when the voice session ends.
+            ESP_LOGI(TAG, "Deferring radio start until voice session ends: %s", it->name.c_str());
+            return true;
         }
         if (running_.load()) {
             ESP_LOGW(TAG, "Cannot start '%s': radio is already running", station_name.c_str());
