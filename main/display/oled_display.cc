@@ -181,6 +181,25 @@ bool OledDisplay::Lock(int timeout_ms) { return lvgl_port_lock(timeout_ms); }
 
 void OledDisplay::Unlock() { lvgl_port_unlock(); }
 
+void OledDisplay::ShowNotification(const char* notification, int duration_ms) {
+    if (notification == nullptr) {
+        return;
+    }
+
+    const std::string message(notification);
+    const std::string wifi_prefix(Lang::Strings::CONNECT_TO);
+    wifi_connecting_screen_ = !wifi_prefix.empty() &&
+                              message.compare(0, wifi_prefix.size(), wifi_prefix) == 0;
+    LvglDisplay::ShowNotification(notification, duration_ms);
+
+    if (height_ == 64 && wifi_connecting_screen_) {
+        SetCompactFaceMode(false, false, false);
+        if (emotion_label_ != nullptr) {
+            lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
 void OledDisplay::SetStatus(const char* status) {
     if (status == nullptr || status_label_ == nullptr) {
         return;
@@ -208,6 +227,7 @@ void OledDisplay::SetStatus(const char* status) {
         Lang::Strings::SERVER_NOT_CONNECTED,
         Lang::Strings::SERVER_TIMEOUT,
         Lang::Strings::SERVER_ERROR,
+        Lang::Strings::CONNECTING,
     };
     bool is_setup_message = false;
     for (const char* candidate : setup_messages) {
@@ -221,6 +241,8 @@ void OledDisplay::SetStatus(const char* status) {
     }
 
     DisplayLockGuard lock(this);
+    server_connecting_screen_ = !is_time && !is_date &&
+                                std::strcmp(status, Lang::Strings::CONNECTING) == 0;
     if (is_time || is_date) {
         wifi_config_screen_ = false;
         clock_visible_ = true;
@@ -265,12 +287,13 @@ void OledDisplay::SetStatus(const char* status) {
         clock_visible_ = false;
         date_visible_ = false;
         wifi_config_screen_ = (std::strcmp(status, Lang::Strings::WIFI_CONFIG_MODE) == 0);
+        wifi_connecting_screen_ = false;
         lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(date_label_, LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(status_label_, status);
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
-        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, 15);
+        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, server_connecting_screen_ ? 2 : 15);
         lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
         if (notification_label_ != nullptr && wifi_config_screen_) {
             lv_obj_set_pos(notification_label_, 0, 32);
@@ -669,6 +692,16 @@ bool OledDisplay::SetEmotion(const char* emotion) {
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_center(emotion_label_);
+        return true;
+    }
+
+    // Keep the face off the Wi-Fi SSID notification and server-connection
+    // status screen; these screens are text-first and must remain uncluttered.
+    if (height_ == 64 && (wifi_connecting_screen_ || server_connecting_screen_)) {
+        SetCompactFaceMode(false, false, false);
+        lv_anim_delete(emotion_label_, SetEmotionScale);
+        lv_obj_set_style_transform_scale(emotion_label_, 256, 0);
+        lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
         return true;
     }
 
