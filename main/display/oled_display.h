@@ -24,7 +24,7 @@ private:
     lv_obj_t* face_left_eye_ = nullptr;
     lv_obj_t* face_right_eye_ = nullptr;
     lv_obj_t* face_mouth_ = nullptr;
-    lv_obj_t* listening_waves_[6] = {};
+    lv_obj_t* listening_waves_[4] = {};
     lv_obj_t* clock_label_ = nullptr;
     lv_obj_t* date_label_ = nullptr;
     lv_obj_t* chat_message_label_ = nullptr;
