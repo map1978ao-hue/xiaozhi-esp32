@@ -344,6 +344,14 @@ void AudioService::AudioOutputTask() {
             codec_->EnableOutput(true);
         }
 
+        static bool logged_first_output = false;
+        if (!logged_first_output) {
+            ESP_LOGI(TAG, "First PCM sent to codec: %u samples, %d Hz, %d channel(s), volume=%d",
+                     static_cast<unsigned>(task.pcm.size()), codec_->output_sample_rate(),
+                     codec_->output_channels(), codec_->output_volume());
+            logged_first_output = true;
+        }
+
         if (task.playback_id != 0 && callbacks_.on_playback_progress) {
             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
         }
