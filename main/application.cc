@@ -236,6 +236,16 @@ void Application::Run() {
         if (bits & MAIN_EVENT_PLAYBACK_DRAINED) {
             if (audio_service_.IsPlaybackIdle()) {
                 notify_player_.OnPlaybackDrained();
+                // A radio request made by the assistant is allowed to take over
+                // only after its spoken reply has ended and the server has
+                // returned to Listening. Close the voice channel before opening
+                // the microphone again, then the Idle transition starts radio.
+                if (GetDeviceState() == kDeviceStateListening &&
+                    GetRadioPlayer().ShouldFinishVoiceAfterPlayback() && protocol_) {
+                    ESP_LOGI(TAG, "Assistant reply drained; closing voice channel for radio playback");
+                    GetRadioPlayer().ClearVoiceResponseFinishRequest();
+                    protocol_->CloseAudioChannel();
+                }
             }
             // Deferred listening start (auto mode): the playback queue has
             // drained, so it is now safe to enable voice processing.
