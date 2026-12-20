@@ -741,10 +741,15 @@ void OledDisplay::OnMuteStateChanged(bool muted) {
     if (height_ != 64) {
         return;
     }
-    // Reuse the existing centered emotion label; no extra LVGL object is allocated.
-    // SetEmotion() renders the mute glyph while muted_ is true and restores the
-    // normal idle face/clock when the output volume is restored.
-    SetEmotion("neutral");
+    // Reuse the existing centered mute glyph. When unmuted, restore the active
+    // listening/speaking animation instead of accidentally leaving the face hidden.
+    if (muted) {
+        SetEmotion("neutral");
+    } else if (speaking_screen_ || listening_screen_) {
+        SetEmotion("happy");
+    } else {
+        SetEmotion("neutral");
+    }
 }
 
 void OledDisplay::SetTheme(Theme* theme) {
