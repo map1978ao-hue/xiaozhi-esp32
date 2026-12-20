@@ -152,25 +152,96 @@ void OledDisplay::SetStatus(const char* status) {
     if (status == nullptr || status_label_ == nullptr) {
         return;
     }
-    // Only the clock/date are shown on this minimalist OLED layout.
     const size_t len = std::strlen(status);
     const bool is_time = len == 5 && status[2] == ':';
     const bool is_date = len == 10 && status[2] == '.' && status[5] == '.';
-    if (!is_time && !is_date) {
+
+    // Keep setup and Wi-Fi provisioning messages on the small OLED. Runtime
+    // conversation labels (Listening/Speaking/Standby) remain intentionally hidden.
+    const char* const setup_messages[] = {
+        Lang::Strings::INITIALIZING,
+        Lang::Strings::LOADING_PROTOCOL,
+        Lang::Strings::WIFI_CONFIG_MODE,
+        Lang::Strings::ENTERING_WIFI_CONFIG_MODE,
+        Lang::Strings::SCANNING_WIFI,
+        Lang::Strings::CHECKING_NEW_VERSION,
+        Lang::Strings::UPGRADING,
+        Lang::Strings::ACTIVATION,
+        Lang::Strings::SERVER_NOT_FOUND,
+        Lang::Strings::SERVER_NOT_CONNECTED,
+        Lang::Strings::SERVER_TIMEOUT,
+        Lang::Strings::SERVER_ERROR,
+    };
+    bool is_setup_message = false;
+    for (const char* candidate : setup_messages) {
+        if (candidate != nullptr && std::strcmp(status, candidate) == 0) {
+            is_setup_message = true;
+            break;
+        }
+    }
+    if (!is_time && !is_date && !is_setup_message) {
         return;
     }
+
     DisplayLockGuard lock(this);
-    lv_label_set_text(status_label_, status);
-    lv_obj_set_style_text_font(status_label_,
-                               is_time ? &lv_font_montserrat_28
-                                       : static_cast<LvglTheme*>(current_theme_)->text_font()->font(),
-                               0);
-    clock_visible_ = true;
+    if (is_time || is_date) {
+        wifi_config_screen_ = false;
+        lv_label_set_text(status_label_, status);
+        lv_obj_set_style_text_font(status_label_,
+                                   is_time ? &lv_font_montserrat_28
+                                           : static_cast<LvglTheme*>(current_theme_)->text_font()->font(),
+                                   0);
+        lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
+        clock_visible_ = true;
+    } else {
+        wifi_config_screen_ = (std::strcmp(status, Lang::Strings::WIFI_CONFIG_MODE) == 0);
+        lv_label_set_text(status_label_, status);
+        lv_obj_set_style_text_font(status_label_,
+                                   static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
+        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, 15);
+        lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
+        if (notification_label_ != nullptr && wifi_config_screen_) {
+            lv_obj_set_pos(notification_label_, 0, 32);
+            lv_obj_set_size(notification_label_, LV_HOR_RES, 32);
+        }
+    }
     lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
 }
 
 void OledDisplay::SetChatMessage(const char* role, const char* content) {
     if (height_ == 64) {
+        // The only chat text retained on the compact OLED is the Wi-Fi portal
+        // address shown during first-time provisioning. Normal dialogue stays hidden.
+        if (role == nullptr || std::strcmp(role, "system") != 0 ||
+            notification_label_ == nullptr || content == nullptr) {
+            return;
+        }
+        const std::string message = content;
+        const bool has_portal_address =
+            message.find("http://") != std::string::npos ||
+            message.find("https://") != std::string::npos ||
+            message.find("192.168.") != std::string::npos ||
+            message.find(".local") != std::string::npos;
+        if (!has_portal_address && !message.empty()) {
+            return;
+        }
+        DisplayLockGuard lock(this);
+        if (message.empty()) {
+            lv_label_set_text(notification_label_, "");
+            lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+            wifi_config_screen_ = false;
+            return;
+        }
+        std::string display_message = message;
+        std::replace(display_message.begin(), display_message.end(), '\\n', ' ');
+        lv_label_set_text(notification_label_, display_message.c_str());
+        lv_label_set_long_mode(notification_label_, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(notification_label_,
+                                   static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
+        lv_obj_set_pos(notification_label_, 0, 32);
+        lv_obj_set_size(notification_label_, LV_HOR_RES, 32);
+        lv_obj_remove_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     DisplayLockGuard lock(this);
@@ -452,6 +523,13 @@ bool OledDisplay::SetEmotion(const char* emotion) {
     DisplayLockGuard lock(this);
     if (emotion_label_ == nullptr) {
         return false;
+    }
+    // During Wi-Fi provisioning the title and portal address take priority over
+    // the animated face; do not let Alert("gear") hide the setup instructions.
+    if (height_ == 64 && wifi_config_screen_) {
+        lv_obj_add_flag(emotion_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        return true;
     }
     if (utf8 != nullptr) {
         lv_obj_set_style_text_font(emotion_label_, emotion_font, 0);
