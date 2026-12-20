@@ -20,7 +20,7 @@ private:
     lv_obj_t* side_bar_ = nullptr;
     lv_obj_t* emotion_label_ = nullptr;
     lv_obj_t* chat_message_label_ = nullptr;
-    bool clock_visible_ = false;
+    bool clock_visible_ = false;\n    bool wifi_config_screen_ = false;
 
     virtual bool Lock(int timeout_ms = 0) override;
     virtual void Unlock() override;
