@@ -196,9 +196,6 @@ void OledDisplay::SetChatMessage(const char* role, const char* content) {
 }
 
 void OledDisplay::RemoveChatMessage(const char* role, const char* content) {
-    if (height_ == 64) {
-        return;
-    }
     DisplayLockGuard lock(this);
     if (chat_message_label_ == nullptr || content == nullptr) {
         return;
