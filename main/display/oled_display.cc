@@ -226,6 +226,19 @@ void OledDisplay::SetStatus(const char* status) {
     const bool is_time = len == 5 && status[2] == ':';
     const bool is_date = len == 10 && status[2] == '.' && status[5] == '.';
 
+    // Keep the Wi-Fi connection notice clean: clock/date ticker updates can
+    // arrive while Wi-Fi is still joining, but must not replace or overlap it.
+    if (height_ == 64 && wifi_connecting_screen_ && (is_time || is_date)) {
+        const bool wifi_notice_visible =
+            notification_label_ != nullptr &&
+            !lv_obj_has_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+        if (wifi_notice_visible) {
+            return;
+        }
+        // The Wi-Fi notice has expired; allow the normal clock/date ticker again.
+        wifi_connecting_screen_ = false;
+    }
+
     const char* const setup_messages[] = {
         Lang::Strings::INITIALIZING,
         Lang::Strings::LOADING_PROTOCOL,
@@ -305,7 +318,7 @@ void OledDisplay::SetStatus(const char* status) {
         lv_label_set_text(status_label_, status);
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
-        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, server_connecting_screen_ ? 1 : 15);
+        lv_obj_align(status_label_, LV_ALIGN_TOP_MID, 0, server_connecting_screen_ ? -3 : 15);
         lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
         if (notification_label_ != nullptr && wifi_config_screen_) {
             lv_obj_set_pos(notification_label_, 0, 32);
