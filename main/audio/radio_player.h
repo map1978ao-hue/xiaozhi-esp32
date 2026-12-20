@@ -21,6 +21,11 @@ public:
     void Stop();
     void PauseForVoice();
     void ResumeAfterVoice();
+    // A radio request made during a voice session is started as soon as the
+    // assistant has finished speaking, without waiting for a later idle event.
+    void OnVoiceResponseStarted();
+    bool ShouldFinishVoiceAfterPlayback() const;
+    void ClearVoiceResponseFinishRequest();
     // Keep radio mode active until the stream task has fully exited. During a
     // voice pause the stop request is set before the buffered PCM has drained.
     bool IsPlaying() const { return running_.load(); }
