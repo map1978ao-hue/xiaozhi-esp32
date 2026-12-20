@@ -1095,7 +1095,7 @@ void Application::HandleStateChangedEvent() {
             break;
         case kDeviceStateListening:
             display->SetStatus(Lang::Strings::LISTENING);
-            display->SetEmotion("neutral");
+            display->SetEmotion("happy");
 
             // Do not reopen microphone input after the assistant response when
             // a radio start is waiting. If playback is still draining, the
