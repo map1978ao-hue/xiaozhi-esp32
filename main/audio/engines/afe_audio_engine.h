@@ -88,7 +88,9 @@ private:
     WakeDetector wake_detector_ = WakeDetector::kNone;
 
     std::unique_ptr<CustomWakeWord> custom_wake_word_;
+#ifdef CONFIG_ALISA_MICRO_WAKE_WORD
     std::unique_ptr<AlisaWakeWordDetector> alisa_wake_word_;
+#endif
     std::vector<std::string> wake_words_;
     std::string last_detected_wake_word_;
     std::vector<int16_t> input_buffer_;
