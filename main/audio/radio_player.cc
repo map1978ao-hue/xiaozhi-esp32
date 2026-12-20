@@ -235,6 +235,8 @@ void RadioPlayer::Stop() {
         std::lock_guard<std::mutex> lock(mutex_);
         voice_paused_ = false;
         resume_after_voice_ = false;
+        start_requested_during_voice_ = false;
+        voice_response_started_ = false;
         pending_station_.clear();
     }
     stop_requested_.store(true);
