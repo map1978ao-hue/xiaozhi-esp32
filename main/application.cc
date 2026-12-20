@@ -1065,7 +1065,10 @@ void Application::HandleStateChangedEvent() {
                     "neutral");  // Then set emotion (wechat mode checks child count)
             }
             audio_service_.EnableVoiceProcessing(false);
-            audio_service_.EnableWakeWordDetection(true);
+            // When ResumeAfterVoice() restarted the station above, keep the
+            // input path closed. A normal idle state without radio retains
+            // the standard XiaoZhi wake-word detector.
+            audio_service_.EnableWakeWordDetection(!GetRadioPlayer().IsPlaying());
             break;
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);
