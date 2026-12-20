@@ -242,9 +242,13 @@ void Application::Run() {
                 // the microphone again, then the Idle transition starts radio.
                 if (GetDeviceState() == kDeviceStateListening &&
                     GetRadioPlayer().ShouldFinishVoiceAfterPlayback() && protocol_) {
-                    ESP_LOGI(TAG, "Assistant reply drained; closing voice channel for radio playback");
+                    ESP_LOGI(TAG, "Assistant reply drained; switching directly to radio mode");
                     GetRadioPlayer().ClearVoiceResponseFinishRequest();
                     protocol_->CloseAudioChannel();
+                    // The assistant's TTS has fully left the speaker. End the
+                    // voice session locally now instead of waiting for a later
+                    // server/Idle transition; the Idle handler starts the radio.
+                    SetDeviceState(kDeviceStateIdle);
                 }
             }
             // Deferred listening start (auto mode): the playback queue has
@@ -1096,9 +1100,10 @@ void Application::HandleStateChangedEvent() {
             // PLAYBACK_DRAINED event will close the channel as soon as it ends.
             if (GetRadioPlayer().ShouldFinishVoiceAfterPlayback()) {
                 if (audio_service_.IsPlaybackIdle() && protocol_) {
-                    ESP_LOGI(TAG, "Voice response complete; closing channel to start radio");
+                    ESP_LOGI(TAG, "Voice response already drained; switching directly to radio mode");
                     GetRadioPlayer().ClearVoiceResponseFinishRequest();
                     protocol_->CloseAudioChannel();
+                    SetDeviceState(kDeviceStateIdle);
                 }
                 break;
             }
