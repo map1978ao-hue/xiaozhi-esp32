@@ -51,7 +51,7 @@ protected:
 
     std::chrono::system_clock::time_point last_status_update_time_;
     esp_timer_handle_t notification_timer_ = nullptr;
-    int last_displayed_clock_min_ = -1;   // -1 forces update on first idle tick
+    int last_displayed_clock_slot_ = -1;   // 30-second time/date slot; -1 forces refresh
     std::unique_ptr<DynamicGlyphCache> dynamic_glyph_cache_;
 
     friend class DisplayLockGuard;
