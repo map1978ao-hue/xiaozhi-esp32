@@ -248,7 +248,7 @@ void OledDisplay::SetStatus(const char* status) {
                     spaced_date += *p;
                 }
             }
-            // Add a wider blank interval between circular repetitions of the date.
+            // Keep a wider blank interval between circular repetitions of the date (build validation).
             spaced_date += "        ";
             lv_label_set_text(date_label_, spaced_date.c_str());
             lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
