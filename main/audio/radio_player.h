@@ -21,7 +21,9 @@ public:
     void Stop();
     void PauseForVoice();
     void ResumeAfterVoice();
-    bool IsPlaying() const { return running_.load() && !stop_requested_.load(); }
+    // Keep radio mode active until the stream task has fully exited. During a
+    // voice pause the stop request is set before the buffered PCM has drained.
+    bool IsPlaying() const { return running_.load(); }
     std::string CurrentStation() const;
 
 private:
