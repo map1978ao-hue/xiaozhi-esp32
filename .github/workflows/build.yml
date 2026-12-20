@@ -13,7 +13,7 @@ on:
       - main
       - ci/* # for ci test
       - feature/internet-radio # XMC N16R8 validation branch
-      - feature/alisa-microwakeword-test # local Alice wake-word experiment
+      - feature/alisa-microwakeword-test # experimental radio/button firmware validation
   pull_request:
     branches:
       - main
