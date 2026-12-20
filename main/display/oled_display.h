@@ -35,6 +35,7 @@ private:
     bool wifi_config_screen_ = false;
     bool wifi_connecting_screen_ = false;
     bool server_connecting_screen_ = false;
+    bool interaction_started_ = false;
 
     void SetCompactFaceMode(bool visible, bool listening, bool speaking);
 
