@@ -233,7 +233,7 @@ void OledDisplay::SetChatMessage(const char* role, const char* content) {
             return;
         }
         std::string display_message = message;
-        std::replace(display_message.begin(), display_message.end(), '\\n', ' ');
+        std::replace(display_message.begin(), display_message.end(), '\n', ' ');
         lv_label_set_text(notification_label_, display_message.c_str());
         lv_label_set_long_mode(notification_label_, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
