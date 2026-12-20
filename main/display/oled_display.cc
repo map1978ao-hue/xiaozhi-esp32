@@ -513,31 +513,27 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_border_side(face_mouth_, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 15);
 
-    // Four short listening wavelets pulse outward on both sides of the face.
-    // Scaling and fading them in place avoids the previous awkward sideways sliding.
-    for (int i = 0; i < 4; ++i) {
-        listening_waves_[i] = lv_arc_create(status_bar_);
-        const bool outer = (i % 2) == 1;
-        const bool left_side = i < 2;
-        lv_obj_set_size(listening_waves_[i], outer ? 18 : 13, outer ? 32 : 25);
-        if (left_side) {
-            lv_arc_set_angles(listening_waves_[i], 120, 240);
-            lv_obj_set_pos(listening_waves_[i], outer ? 5 : 18, 16);
-        } else {
-            lv_arc_set_angles(listening_waves_[i], 300, 420);
-            lv_obj_set_pos(listening_waves_[i], outer ? 105 : 97, 16);
-        }
-        lv_obj_set_style_arc_width(listening_waves_[i], 3, LV_PART_MAIN);
-        lv_obj_set_style_arc_color(listening_waves_[i], lv_color_black(), LV_PART_MAIN);
-        lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_INDICATOR);
-        // LVGL arcs draw a small endpoint knob by default. Hide it explicitly:
-        // otherwise the listening animation looks like four tiny dots instead of waves.
-        lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_KNOB);
-        lv_obj_set_style_border_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_KNOB);
-        lv_obj_set_style_border_width(listening_waves_[i], 0, LV_PART_KNOB);
+    // Six bracket labels form sound waves around the face: small at the edges,
+    // progressively larger toward the smile. The animation ripples inward.
+    const lv_font_t* bracket_fonts[] = {
+        &lv_font_montserrat_24, &lv_font_montserrat_24,
+        &lv_font_montserrat_28, &lv_font_montserrat_28,
+        &lv_font_montserrat_36, &lv_font_montserrat_36,
+    };
+    const char* bracket_text[] = {")", "(", ")", "(", ")", "("};
+    const lv_coord_t bracket_x[] = {2, 110, 14, 98, 26, 86};
+    for (int i = 0; i < 6; ++i) {
+        listening_waves_[i] = lv_label_create(status_bar_);
+        lv_label_set_text(listening_waves_[i], bracket_text[i]);
+        lv_obj_set_size(listening_waves_[i], 16, 40);
+        lv_obj_set_style_text_font(listening_waves_[i], bracket_fonts[i], 0);
+        lv_obj_set_style_text_color(listening_waves_[i], lv_color_black(), 0);
+        lv_obj_set_style_text_align(listening_waves_[i], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(listening_waves_[i], 0, 0);
+        lv_obj_set_style_transform_pivot_x(listening_waves_[i], 8, 0);
+        lv_obj_set_style_transform_pivot_y(listening_waves_[i], 20, 0);
+        lv_obj_set_pos(listening_waves_[i], bracket_x[i], 12);
         lv_obj_set_style_transform_scale(listening_waves_[i], 256, 0);
         lv_obj_set_style_opa(listening_waves_[i], LV_OPA_COVER, 0);
         lv_obj_add_flag(listening_waves_[i], LV_OBJ_FLAG_HIDDEN);
@@ -775,23 +771,24 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
         lv_obj_set_style_bg_opa(face_mouth_, LV_OPA_TRANSP, 0);
         lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 14);
 
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 6; ++i) {
             auto* wave = listening_waves_[i];
             if (wave == nullptr) {
                 continue;
             }
             lv_obj_remove_flag(wave, LV_OBJ_FLAG_HIDDEN);
 
-            // Each wave grows slightly and fades, then returns smoothly.
-            // Staggering the two sides gives a soft, attentive listening pulse.
+            // Left and right brackets pulse together, in three steps from
+            // the outer edge toward the face, then repeat.
+            const uint32_t inward_delay = static_cast<uint32_t>((i / 2) * 180);
             lv_anim_t scale_anim;
             lv_anim_init(&scale_anim);
             lv_anim_set_var(&scale_anim, wave);
             lv_anim_set_exec_cb(&scale_anim, SetWaveScale);
-            lv_anim_set_values(&scale_anim, 230, 390);
-            lv_anim_set_time(&scale_anim, 850);
-            lv_anim_set_playback_time(&scale_anim, 850);
-            lv_anim_set_delay(&scale_anim, i * 210);
+            lv_anim_set_values(&scale_anim, 220, 330);
+            lv_anim_set_time(&scale_anim, 520);
+            lv_anim_set_playback_time(&scale_anim, 520);
+            lv_anim_set_delay(&scale_anim, inward_delay);
             lv_anim_set_repeat_count(&scale_anim, LV_ANIM_REPEAT_INFINITE);
             lv_anim_set_path_cb(&scale_anim, lv_anim_path_ease_in_out);
             lv_anim_start(&scale_anim);
@@ -800,10 +797,10 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
             lv_anim_init(&opacity_anim);
             lv_anim_set_var(&opacity_anim, wave);
             lv_anim_set_exec_cb(&opacity_anim, SetWaveOpacity);
-            lv_anim_set_values(&opacity_anim, LV_OPA_COVER, 35);
-            lv_anim_set_time(&opacity_anim, 850);
-            lv_anim_set_playback_time(&opacity_anim, 850);
-            lv_anim_set_delay(&opacity_anim, i * 210);
+            lv_anim_set_values(&opacity_anim, LV_OPA_COVER, 70);
+            lv_anim_set_time(&opacity_anim, 520);
+            lv_anim_set_playback_time(&opacity_anim, 520);
+            lv_anim_set_delay(&opacity_anim, inward_delay);
             lv_anim_set_repeat_count(&opacity_anim, LV_ANIM_REPEAT_INFINITE);
             lv_anim_set_path_cb(&opacity_anim, lv_anim_path_ease_in_out);
             lv_anim_start(&opacity_anim);
