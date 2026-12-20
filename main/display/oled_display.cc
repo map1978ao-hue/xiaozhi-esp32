@@ -330,12 +330,11 @@ void OledDisplay::SetStatus(const char* status) {
         lv_obj_set_style_text_font(status_label_,
                                    static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
         if (server_connecting_screen_) {
-            // Put connection status in a dedicated strip below the Wi-Fi icon.
-            // The clock/date labels are shifted down so the two areas do not overlap.
-            lv_obj_set_size(status_label_, LV_HOR_RES, 14);
-            lv_obj_set_pos(status_label_, 0, 11);
-            lv_obj_set_style_text_font(status_label_,
-                                       static_cast<LvglTheme*>(current_theme_)->text_font()->font(), 0);
+            // Make the server-connection ticker about twice as large and
+            // place it vertically in the center of the 128x64 display.
+            lv_obj_set_size(status_label_, LV_HOR_RES, 40);
+            lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
+            lv_obj_set_style_text_font(status_label_, &lv_font_montserrat_28, 0);
             lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
         } else {
             lv_obj_set_width(status_label_, LV_HOR_RES);
