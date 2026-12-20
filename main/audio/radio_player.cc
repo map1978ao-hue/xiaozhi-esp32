@@ -169,13 +169,26 @@ bool RadioPlayer::Play(const std::string& station_name) {
         running_.store(true);
     }
 
+    // Radio mode is output-only: do not let the wake-word engine listen to
+    // the speaker. The BOOT button explicitly opens a voice interaction.
+    if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+        audio_service_.EnableVoiceProcessing(false);
+        audio_service_.EnableWakeWordDetection(false);
+        ESP_LOGI(TAG, "Radio mode: microphone and wake-word detection disabled");
+    }
+
     if (xTaskCreate(TaskEntry, "radio_stream", 8192, this, 3, &task_handle_) != pdPASS) {
         ESP_LOGE(TAG, "Cannot create radio task (not enough memory or task resources)");
         running_.store(false);
         task_handle_ = nullptr;
-        std::lock_guard<std::mutex> lock(mutex_);
-        current_station_.clear();
-        current_url_.clear();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            current_station_.clear();
+            current_url_.clear();
+        }
+        if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+            audio_service_.EnableWakeWordDetection(true);
+        }
         return false;
     }
     return true;
@@ -209,6 +222,7 @@ std::string RadioPlayer::NextStation() {
 }
 
 void RadioPlayer::Stop() {
+    bool was_running = running_.load();
     {
         std::lock_guard<std::mutex> lock(mutex_);
         voice_paused_ = false;
@@ -216,6 +230,11 @@ void RadioPlayer::Stop() {
         pending_station_.clear();
     }
     stop_requested_.store(true);
+    if (!was_running && Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+        audio_service_.EnableVoiceProcessing(false);
+        audio_service_.EnableWakeWordDetection(true);
+        ESP_LOGI(TAG, "Radio stopped: normal wake-word mode restored");
+    }
 }
 
 void RadioPlayer::PauseForVoice() {
@@ -290,6 +309,12 @@ void RadioPlayer::TaskEntry(void* arg) {
     }
     if (!next_station.empty()) {
         player->Play(next_station);
+    } else if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+        // Stream ended or was stopped by the user. Restore the regular
+        // XiaoZhi wake-word path only after the radio task has fully exited.
+        player->audio_service_.EnableVoiceProcessing(false);
+        player->audio_service_.EnableWakeWordDetection(true);
+        ESP_LOGI(TAG, "Radio task finished: normal wake-word mode restored");
     }
     vTaskDelete(nullptr);
 }
@@ -321,6 +346,9 @@ void RadioPlayer::Run() {
     }
 
     auto status = http->GetStatusCode();
+    if (status) {
+        ESP_LOGI(TAG, "Radio HTTP response: %d, station=%s", *status, CurrentStation().c_str());
+    }
     if (!status || *status < 200 || *status >= 300) {
         ESP_LOGE(TAG, "Radio HTTP status error");
         http->Close();
@@ -426,6 +454,15 @@ void RadioPlayer::Run() {
                 break;
             }
 
+            static bool logged_pcm_format = false;
+            if (!logged_pcm_format) {
+                ESP_LOGI(TAG, "Decoded radio PCM: %u Hz, %u channel(s), %u bit",
+                         static_cast<unsigned>(info.sample_rate),
+                         static_cast<unsigned>(info.channel),
+                         static_cast<unsigned>(info.bits_per_sample));
+                logged_pcm_format = true;
+            }
+
             if (resampler_input_rate != static_cast<int>(info.sample_rate)) {
                 if (resampler != nullptr) {
                     esp_ae_rate_cvt_close(resampler);
@@ -477,10 +514,22 @@ void RadioPlayer::Run() {
                 resampled = std::move(stereo_output);
             }
 
+            const size_t output_sample_count = resampled.size();
             if (!audio_service_.PushPcmToPlaybackQueue(std::move(resampled), 0,
                     media_position_ms, true)) {
+                ESP_LOGE(TAG, "Radio PCM playback queue rejected %u samples",
+                         static_cast<unsigned>(output_sample_count));
                 stop_requested_.store(true);
                 break;
+            }
+            static bool logged_first_pcm = false;
+            if (!logged_first_pcm) {
+                ESP_LOGI(TAG, "First radio PCM queued: %u samples, output=%d Hz, channels=%d, volume=%d",
+                         static_cast<unsigned>(output_sample_count),
+                         Board::GetInstance().GetAudioCodec()->output_sample_rate(),
+                         Board::GetInstance().GetAudioCodec()->output_channels(),
+                         Board::GetInstance().GetAudioCodec()->output_volume());
+                logged_first_pcm = true;
             }
             media_position_ms += static_cast<uint32_t>(sample_count * 1000 / info.sample_rate);
 
