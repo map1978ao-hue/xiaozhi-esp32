@@ -33,7 +33,18 @@ static void SetEmotionScale(void* object, int32_t scale) {
 static void SetMouthHeight(void* object, int32_t height) {
     auto* mouth = static_cast<lv_obj_t*>(object);
     lv_obj_set_height(mouth, height);
-    lv_obj_align(mouth, LV_ALIGN_CENTER, 0, 16);
+    if (height >= 8) {
+        // Open rounded mouth during speech.
+        lv_obj_set_width(mouth, 12);
+        lv_obj_set_style_border_side(mouth, LV_BORDER_SIDE_FULL, 0);
+        lv_obj_set_style_bg_opa(mouth, LV_OPA_COVER, 0);
+    } else {
+        // Closed curved smile between syllables.
+        lv_obj_set_width(mouth, 22);
+        lv_obj_set_style_border_side(mouth, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_bg_opa(mouth, LV_OPA_TRANSP, 0);
+    }
+    lv_obj_align(mouth, LV_ALIGN_CENTER, 0, 15);
 }
 
 static void SetWaveX(void* object, int32_t x) {
@@ -222,7 +233,17 @@ void OledDisplay::SetStatus(const char* status) {
             lv_obj_align(clock_label_, LV_ALIGN_CENTER, 0, 8);
             lv_obj_remove_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
         } else {
-            lv_label_set_text(date_label_, status);
+            // Add visual breathing room around date separators (DD  .  MM  .  YYYY).
+            std::string spaced_date;
+            spaced_date.reserve(std::strlen(status) + 8);
+            for (const char* p = status; *p; ++p) {
+                if (*p == '.') {
+                    spaced_date += "  .  ";
+                } else {
+                    spaced_date += *p;
+                }
+            }
+            lv_label_set_text(date_label_, spaced_date.c_str());
             lv_obj_add_flag(clock_label_, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_text_font(date_label_, &lv_font_montserrat_44, 0);
             lv_label_set_long_mode(date_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
@@ -476,30 +497,36 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_pos(face_right_eye_, 35, 16);
 
     face_mouth_ = lv_obj_create(face_outline_);
-    lv_obj_set_size(face_mouth_, 18, 3);
+    lv_obj_set_size(face_mouth_, 22, 7);
     lv_obj_set_style_radius(face_mouth_, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(face_mouth_, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(face_mouth_, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(face_mouth_, 0, 0);
-    lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 16);
+    lv_obj_set_style_bg_opa(face_mouth_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(face_mouth_, lv_color_black(), 0);
+    lv_obj_set_style_border_width(face_mouth_, 2, 0);
+    lv_obj_set_style_border_side(face_mouth_, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 15);
 
-    // Six tiny dots form slow inward-moving listening waves.
-    for (int i = 0; i < 6; ++i) {
-        listening_waves_[i] = lv_obj_create(status_bar_);
-        lv_obj_set_size(listening_waves_[i], 3, 3);
-        lv_obj_set_style_radius(listening_waves_[i], LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_color(listening_waves_[i], lv_color_black(), 0);
-        lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_COVER, 0);
+    // Four short semicircular listening waves, kept outside the face outline.
+    for (int i = 0; i < 4; ++i) {
+        listening_waves_[i] = lv_arc_create(status_bar_);
+        const bool outer = (i % 2) == 1;
+        lv_obj_set_size(listening_waves_[i], outer ? 20 : 14, outer ? 34 : 26);
+        lv_arc_set_rotation(listening_waves_[i], 0);
+        if (i < 2) {
+            lv_arc_set_angles(listening_waves_[i], 300, 420);
+            lv_obj_set_pos(listening_waves_[i], outer ? 8 : 14, outer ? 15 : 19);
+        } else {
+            lv_arc_set_angles(listening_waves_[i], 120, 240);
+            lv_obj_set_pos(listening_waves_[i], outer ? 100 : 100, outer ? 15 : 19);
+        }
+        lv_obj_set_style_arc_width(listening_waves_[i], 2, LV_PART_MAIN);
+        lv_obj_set_style_arc_color(listening_waves_[i], lv_color_black(), LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(listening_waves_[i], 0, 0);
-        lv_obj_set_y(listening_waves_[i], 30 + (i % 2) * 4);
         lv_obj_add_flag(listening_waves_[i], LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_set_x(listening_waves_[0], 7);
-    lv_obj_set_x(listening_waves_[1], 15);
-    lv_obj_set_x(listening_waves_[2], 23);
-    lv_obj_set_x(listening_waves_[3], 118);
-    lv_obj_set_x(listening_waves_[4], 110);
-    lv_obj_set_x(listening_waves_[5], 102);
 
     // Chat/subtitle labels and their scrolling animation are deliberately
     // not created on the compact 128x64 display. The Wi-Fi portal uses the
@@ -694,14 +721,20 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
 
     if (!visible) {
         lv_obj_add_flag(face_container_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_height(face_mouth_, 3);
-        lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 16);
+        lv_obj_set_height(face_mouth_, 7);
+        lv_obj_set_width(face_mouth_, 22);
+        lv_obj_set_style_border_side(face_mouth_, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_bg_opa(face_mouth_, LV_OPA_TRANSP, 0);
+        lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 15);
         return;
     }
 
     lv_obj_remove_flag(face_container_, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_height(face_mouth_, 3);
-    lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 16);
+    lv_obj_set_height(face_mouth_, 7);
+    lv_obj_set_width(face_mouth_, 22);
+    lv_obj_set_style_border_side(face_mouth_, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_bg_opa(face_mouth_, LV_OPA_TRANSP, 0);
+    lv_obj_align(face_mouth_, LV_ALIGN_CENTER, 0, 15);
 
     if (speaking) {
         lv_anim_t mouth_anim;
@@ -715,7 +748,7 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
         lv_anim_set_path_cb(&mouth_anim, lv_anim_path_ease_in_out);
         lv_anim_start(&mouth_anim);
     } else if (listening) {
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 4; ++i) {
             auto* wave = listening_waves_[i];
             if (wave == nullptr) {
                 continue;
@@ -725,11 +758,14 @@ void OledDisplay::SetCompactFaceMode(bool visible, bool listening, bool speaking
             lv_anim_init(&wave_anim);
             lv_anim_set_var(&wave_anim, wave);
             lv_anim_set_exec_cb(&wave_anim, SetWaveX);
-            const int start_x = (i < 3) ? (7 + i * 8) : (118 - (i - 3) * 8);
-            const int end_x = (i < 3) ? (34 + i * 2) : (94 - (i - 3) * 2);
+            const bool left_side = i < 2;
+            const bool outer = (i % 2) == 1;
+            const int start_x = left_side ? (outer ? 6 : 12) : (outer ? 102 : 102);
+            const int end_x = left_side ? (outer ? 10 : 16) : (outer ? 98 : 98);
             lv_anim_set_values(&wave_anim, start_x, end_x);
-            lv_anim_set_time(&wave_anim, 1900);
-            lv_anim_set_delay(&wave_anim, i * 130);
+            lv_anim_set_time(&wave_anim, 1500);
+            lv_anim_set_playback_time(&wave_anim, 1500);
+            lv_anim_set_delay(&wave_anim, i * 180);
             lv_anim_set_repeat_count(&wave_anim, LV_ANIM_REPEAT_INFINITE);
             lv_anim_set_path_cb(&wave_anim, lv_anim_path_ease_in_out);
             lv_anim_start(&wave_anim);
