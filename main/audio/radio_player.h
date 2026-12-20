@@ -49,6 +49,8 @@ private:
     std::string pending_station_;
     bool voice_paused_ = false;       // Protected by mutex_
     bool resume_after_voice_ = false; // Protected by mutex_
+    bool start_requested_during_voice_ = false; // Protected by mutex_
+    bool voice_response_started_ = false;       // Protected by mutex_
 
     static void TaskEntry(void* arg);
     void Run();
