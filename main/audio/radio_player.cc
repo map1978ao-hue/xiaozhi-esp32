@@ -161,7 +161,9 @@ bool RadioPlayer::Play(const std::string& station_name) {
             voice_paused_ = true;
             resume_after_voice_ = true;
             start_requested_during_voice_ = true;
-            voice_response_started_ = false;
+            // The request can arrive while the assistant is already speaking;
+            // in that case the next playback-drained event is the completion.
+            voice_response_started_ = (device_state == kDeviceStateSpeaking);
             ESP_LOGI(TAG, "Radio requested during voice session; waiting for assistant playback to finish: %s",
                      it->name.c_str());
             return true;
