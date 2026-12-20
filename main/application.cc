@@ -1091,6 +1091,18 @@ void Application::HandleStateChangedEvent() {
             display->SetStatus(Lang::Strings::LISTENING);
             display->SetEmotion("neutral");
 
+            // Do not reopen microphone input after the assistant response when
+            // a radio start is waiting. If playback is still draining, the
+            // PLAYBACK_DRAINED event will close the channel as soon as it ends.
+            if (GetRadioPlayer().ShouldFinishVoiceAfterPlayback()) {
+                if (audio_service_.IsPlaybackIdle() && protocol_) {
+                    ESP_LOGI(TAG, "Voice response complete; closing channel to start radio");
+                    GetRadioPlayer().ClearVoiceResponseFinishRequest();
+                    protocol_->CloseAudioChannel();
+                }
+                break;
+            }
+
             // Wait for any buffered radio PCM to leave the speaker before
             // enabling the microphone path; otherwise the tail of the music can
             // still be captured as the beginning of the user's question.
