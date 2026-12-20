@@ -75,6 +75,31 @@ jobs:
 
           # Keep the full manual matrix out of environment variables.
           python scripts/build.py --select-changed < "$CHANGED_FILE" > "$RUNNER_TEMP/variants.json"
+
+          # The Alisa experiment validates only its target ESP32-S3 board.
+          if [[ "$GITHUB_REF" == "refs/heads/feature/alisa-microwakeword-test" ]]; then
+            python - "$RUNNER_TEMP/variants.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          variants = json.loads(path.read_text())
+          selected = [
+              item for item in variants
+              if item.get("board") == "bread-compact-wifi"
+              and item.get("name") == "bread-compact-wifi-128x64"
+          ]
+          if len(selected) != 1:
+              raise SystemExit(
+                  "Expected exactly one bread-compact-wifi-128x64 variant, "
+                  f"found {len(selected)}"
+              )
+          path.write_text(json.dumps(selected, separators=(",", ":")))
+          print("Alisa experiment: restricted build matrix to bread-compact-wifi-128x64")
+          PY
+          fi
+
           {
             printf 'variants='
             cat "$RUNNER_TEMP/variants.json"
