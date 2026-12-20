@@ -527,10 +527,15 @@ void OledDisplay::SetupUI_128x64() {
             lv_arc_set_angles(listening_waves_[i], 300, 420);
             lv_obj_set_pos(listening_waves_[i], outer ? 105 : 97, 16);
         }
-        lv_obj_set_style_arc_width(listening_waves_[i], 2, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(listening_waves_[i], 3, LV_PART_MAIN);
         lv_obj_set_style_arc_color(listening_waves_[i], lv_color_black(), LV_PART_MAIN);
         lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_arc_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_INDICATOR);
+        // LVGL arcs draw a small endpoint knob by default. Hide it explicitly:
+        // otherwise the listening animation looks like four tiny dots instead of waves.
+        lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_KNOB);
+        lv_obj_set_style_border_opa(listening_waves_[i], LV_OPA_TRANSP, LV_PART_KNOB);
+        lv_obj_set_style_border_width(listening_waves_[i], 0, LV_PART_KNOB);
         lv_obj_set_style_bg_opa(listening_waves_[i], LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(listening_waves_[i], 0, 0);
         lv_obj_set_style_transform_scale(listening_waves_[i], 256, 0);
